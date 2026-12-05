@@ -1,11 +1,46 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/admin_alert_model.dart';
+import '../models/food_item.dart';
+import '../models/order_model.dart';
 import '../services/cafeteria_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/menu_item_editor.dart';
 
 class AdminAlertsScreen extends StatelessWidget {
   const AdminAlertsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<String>(
+    future: CafeteriaService.instance.getCurrentUserRole(),
+    builder: (context, roleSnapshot) {
+      if (roleSnapshot.hasError) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('Admin Oversight')),
+          body: Center(
+            child: Text('Unable to verify your role: ${roleSnapshot.error}'),
+          ),
+        );
+      }
+      if (!roleSnapshot.hasData) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      if (roleSnapshot.data != 'admin') {
+        return Scaffold(
+          appBar: AppBar(title: const Text('Admin Oversight')),
+          body: const Center(
+            child: Text('This oversight screen is available to admins only.'),
+          ),
+        );
+      }
+      return const _AdminDashboard();
+    },
+  );
+}
+
+class _AdminDashboard extends StatelessWidget {
+  const _AdminDashboard();
 
   Future<void> _sendNote(BuildContext context, AdminAlertModel alert) async {
     final controller = TextEditingController();
@@ -29,7 +64,7 @@ class AdminAlertsScreen extends StatelessWidget {
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Send Note to Vendor'),
+            child: const Text('Send Note'),
           ),
         ],
       ),
@@ -54,121 +89,419 @@ class AdminAlertsScreen extends StatelessWidget {
   Future<void> _removeAlert(BuildContext context, AdminAlertModel alert) async {
     try {
       await CafeteriaService.instance.removeAlert(alert.id);
-      if (context.mounted) _showMessage(context, 'Alert item removed.');
+      if (context.mounted) _showMessage(context, 'Alert dismissed.');
     } catch (error) {
       if (context.mounted) {
-        _showMessage(context, 'Unable to remove alert: $error');
+        _showMessage(context, 'Unable to dismiss alert: $error');
       }
     }
   }
 
-  void _showMessage(BuildContext context, String message) {
+  static void _showMessage(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Back',
-          onPressed: () => Navigator.maybePop(context),
-          icon: const Icon(Icons.arrow_back),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Admin Oversight'),
+      actions: [
+        IconButton(
+          tooltip: 'Profile',
+          onPressed: () => Navigator.pushNamed(context, '/profile'),
+          icon: const Icon(Icons.person_outline),
         ),
-        title: const Text('Admin Alerts'),
-      ),
-      body: SafeArea(
-        child: StreamBuilder<List<AdminAlertModel>>(
-          stream: CafeteriaService.instance.adminAlerts,
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text('Unable to load alerts: ${snapshot.error}'),
-                ),
-              );
-            }
-            if (!snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final alerts = snapshot.data!;
-            if (alerts.isEmpty) {
-              return const Center(child: Text('No active alerts.'));
-            }
-            return ListView.separated(
-              padding: const EdgeInsets.all(18),
-              itemCount: alerts.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                final alert = alerts[index];
-                return Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(
-                              Icons.warning_amber_rounded,
-                              color: AppTheme.amber,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                alert.title,
-                                style: const TextStyle(
-                                  color: AppTheme.navy,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 16,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              alert.time,
-                              style: const TextStyle(
-                                color: AppTheme.muted,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          alert.message,
-                          style: const TextStyle(color: AppTheme.ink),
-                        ),
-                        const SizedBox(height: 16),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            OutlinedButton(
-                              onPressed: () => _removeAlert(context, alert),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: AppTheme.navy,
-                                side: const BorderSide(color: AppTheme.navy),
-                              ),
-                              child: const Text('Remove Item'),
-                            ),
-                            ElevatedButton(
-                              onPressed: () => _sendNote(context, alert),
-                              child: const Text('Send Note to Vendor'),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
+      ],
+    ),
+    body: ListView(
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
+      children: [
+        Text(
+          'Live System Alerts',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 10),
+        const _LiveSystemAlerts(),
+        const SizedBox(height: 22),
+        Text('Firestore Alerts', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 10),
+        _FirestoreAlerts(
+          onRemove: (alert) => _removeAlert(context, alert),
+          onSendNote: (alert) => _sendNote(context, alert),
+        ),
+        const SizedBox(height: 22),
+        Text(
+          'Vendor / Stall Oversight',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 10),
+        const _VendorDirectory(),
+        const SizedBox(height: 22),
+        Text(
+          'Menu and Stock Oversight',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 10),
+        const _MenuOversight(),
+        const SizedBox(height: 22),
+        Text('Order Oversight', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 10),
+        const _OrderOversight(),
+      ],
+    ),
+  );
+}
+
+class _LiveSystemAlerts extends StatelessWidget {
+  const _LiveSystemAlerts();
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<List<FoodItem>>(
+    stream: CafeteriaService.instance.menuItems,
+    builder: (context, menuSnapshot) {
+      if (menuSnapshot.hasError) {
+        return _ErrorText(
+          message: 'Unable to inspect menu: ${menuSnapshot.error}',
+        );
+      }
+      if (!menuSnapshot.hasData) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      final menuAlerts = menuSnapshot.data!
+          .where((item) => !item.inStock || (item.stockQuantity ?? 999) <= 5)
+          .toList();
+      return StreamBuilder<List<OrderModel>>(
+        stream: CafeteriaService.instance.allOrders,
+        builder: (context, orderSnapshot) {
+          if (orderSnapshot.hasError) {
+            return _ErrorText(
+              message: 'Unable to inspect orders: ${orderSnapshot.error}',
             );
-          },
-        ),
-      ),
-    );
-  }
+          }
+          if (!orderSnapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final escalatedOrders = orderSnapshot.data!.where((order) {
+            final age = order.createdAt == null
+                ? Duration.zero
+                : DateTime.now().difference(order.createdAt!);
+            return order.status != 'Ready' &&
+                age >= const Duration(minutes: 20);
+          }).toList();
+          return StreamBuilder<List<Map<String, dynamic>>>(
+            stream: CafeteriaService.instance.vendors,
+            builder: (context, vendorSnapshot) {
+              if (vendorSnapshot.hasError) {
+                return _ErrorText(
+                  message:
+                      'Unable to inspect vendor updates: ${vendorSnapshot.error}',
+                );
+              }
+              if (!vendorSnapshot.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final recentVendors = vendorSnapshot.data!.where((vendor) {
+                final value = vendor['updatedAt'] ?? vendor['createdAt'];
+                final updatedAt = switch (value) {
+                  Timestamp timestamp => timestamp.toDate(),
+                  DateTime dateTime => dateTime,
+                  _ => null,
+                };
+                return updatedAt != null &&
+                    DateTime.now().difference(updatedAt) <=
+                        const Duration(hours: 24);
+              }).toList();
+              if (menuAlerts.isEmpty &&
+                  escalatedOrders.isEmpty &&
+                  recentVendors.isEmpty) {
+                return const _EmptyCard(
+                  message: 'No low-stock, out-of-stock, vendor-update, or escalated-order alerts.',
+                );
+              }
+              return Column(
+                children: [
+                  for (final item in menuAlerts)
+                    _SystemAlertCard(
+                      icon: Icons.inventory_2_outlined,
+                      title: item.inStock
+                          ? 'Low stock: ${item.name}'
+                          : 'Out of stock: ${item.name}',
+                      message: item.inStock
+                          ? '${item.stockQuantity} remaining • ${item.category}'
+                          : '${item.category} item is unavailable for ordering.',
+                      onTap: () => showMenuItemEditor(context, item: item),
+                    ),
+                  for (final vendor in recentVendors)
+                    _SystemAlertCard(
+                      icon: Icons.storefront_outlined,
+                      title: 'Vendor profile updated',
+                      message:
+                          '${vendor['name'] as String? ?? 'Vendor'} • ${vendor['vendorId'] ?? vendor['roleId'] ?? 'No stall ID'}',
+                    ),
+                  for (final order in escalatedOrders)
+                    _SystemAlertCard(
+                      icon: Icons.warning_amber_rounded,
+                      title: 'Order #${order.number} needs attention',
+                      message:
+                          '${order.itemName} has been ${order.status.toLowerCase()} for over 20 minutes.',
+                    ),
+                ],
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+}
+
+class _FirestoreAlerts extends StatelessWidget {
+  const _FirestoreAlerts({required this.onRemove, required this.onSendNote});
+
+  final ValueChanged<AdminAlertModel> onRemove;
+  final ValueChanged<AdminAlertModel> onSendNote;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<List<AdminAlertModel>>(
+    stream: CafeteriaService.instance.adminAlerts,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return _ErrorText(message: 'Unable to load alerts: ${snapshot.error}');
+      }
+      if (!snapshot.hasData) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (snapshot.data!.isEmpty) {
+        return const _EmptyCard(message: 'No manually reported alerts.');
+      }
+      return Column(
+        children: snapshot.data!
+            .map(
+              (alert) => Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.notifications_active_outlined,
+                            color: AppTheme.amber,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              alert.title,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            alert.time,
+                            style: const TextStyle(
+                              color: AppTheme.muted,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(alert.message),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          TextButton(
+                            onPressed: () => onRemove(alert),
+                            child: const Text('Dismiss'),
+                          ),
+                          ElevatedButton(
+                            onPressed: () => onSendNote(alert),
+                            child: const Text('Send Vendor Note'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+            .toList(),
+      );
+    },
+  );
+}
+
+class _VendorDirectory extends StatelessWidget {
+  const _VendorDirectory();
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) => StreamBuilder<List<Map<String, dynamic>>>(
+    stream: CafeteriaService.instance.vendors,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return _ErrorText(message: 'Unable to load vendors: ${snapshot.error}');
+      }
+      if (!snapshot.hasData) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (snapshot.data!.isEmpty) {
+        return const _EmptyCard(message: 'No vendor accounts found.');
+      }
+      return Column(
+        children: snapshot.data!.map((vendor) {
+          final id = vendor['vendorId'] ?? vendor['roleId'];
+          return Card(
+            child: ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: AppTheme.background,
+                child: Icon(Icons.storefront_outlined, color: AppTheme.navy),
+              ),
+              title: Text(vendor['name'] as String? ?? 'Vendor'),
+              subtitle: Text(
+                'Stall ID: ${id is String && id.isNotEmpty ? id : 'Not set'} • ${vendor['email'] as String? ?? 'No email'}',
+              ),
+            ),
+          );
+        }).toList(),
+      );
+    },
+  );
+}
+
+class _MenuOversight extends StatelessWidget {
+  const _MenuOversight();
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<List<FoodItem>>(
+    stream: CafeteriaService.instance.menuItems,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return _ErrorText(message: 'Unable to load menu: ${snapshot.error}');
+      }
+      if (!snapshot.hasData) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (snapshot.data!.isEmpty) {
+        return const _EmptyCard(message: 'No menu items found.');
+      }
+      return Column(
+        children: snapshot.data!
+            .map(
+              (item) => Card(
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: AppTheme.background,
+                    child: Icon(item.icon, color: AppTheme.navy),
+                  ),
+                  title: Text(item.name),
+                  subtitle: Text(
+                    '${item.category} • Rs. ${item.price} • ${item.inStock ? 'Available' : 'Unavailable'}${item.stockQuantity == null ? '' : ' • ${item.stockQuantity} left'}',
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Manage price and stock',
+                    onPressed: () => showMenuItemEditor(context, item: item),
+                    icon: const Icon(Icons.edit_outlined),
+                  ),
+                ),
+              ),
+            )
+            .toList(),
+      );
+    },
+  );
+}
+
+class _OrderOversight extends StatelessWidget {
+  const _OrderOversight();
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<List<OrderModel>>(
+    stream: CafeteriaService.instance.allOrders,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return _ErrorText(message: 'Unable to load orders: ${snapshot.error}');
+      }
+      if (!snapshot.hasData) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (snapshot.data!.isEmpty) {
+        return const _EmptyCard(message: 'No orders found.');
+      }
+      return Column(
+        children: snapshot.data!
+            .map(
+              (order) => Card(
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.receipt_long_outlined,
+                    color: AppTheme.navy,
+                  ),
+                  title: Text('#${order.number} • ${order.itemName}'),
+                  subtitle: Text(
+                    '${order.status} • Rs. ${order.total} • ${order.pickupTime}',
+                  ),
+                ),
+              ),
+            )
+            .toList(),
+      );
+    },
+  );
+}
+
+class _SystemAlertCard extends StatelessWidget {
+  const _SystemAlertCard({
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String message;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: ListTile(
+      leading: Icon(icon, color: AppTheme.amber),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: Text(message),
+      trailing: onTap == null ? null : const Icon(Icons.edit_outlined),
+      onTap: onTap,
+    ),
+  );
+}
+
+class _EmptyCard extends StatelessWidget {
+  const _EmptyCard({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Text(message, style: const TextStyle(color: AppTheme.muted)),
+    ),
+  );
+}
+
+class _ErrorText extends StatelessWidget {
+  const _ErrorText({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(12),
+    child: Text(message, style: const TextStyle(color: AppTheme.muted)),
+  );
 }

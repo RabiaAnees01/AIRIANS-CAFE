@@ -5,6 +5,7 @@ import '../models/order_model.dart';
 import '../services/cafeteria_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav_bar.dart';
+import '../widgets/menu_item_editor.dart';
 
 class VendorDashboardScreen extends StatefulWidget {
   const VendorDashboardScreen({super.key});
@@ -56,17 +57,51 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
   Widget build(BuildContext context) {
+    return FutureBuilder<String>(
+      future: _service.getCurrentUserRole(),
+      builder: (context, roleSnapshot) {
+        if (roleSnapshot.hasError) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Vendor Dashboard')),
+            body: Center(
+              child: Text('Unable to verify your role: ${roleSnapshot.error}'),
+            ),
+          );
+        }
+        if (!roleSnapshot.hasData) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (roleSnapshot.data != 'vendor') {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Vendor Dashboard')),
+            body: const Center(
+              child: Text('This dashboard is available to vendors only.'),
+            ),
+          );
+        }
+        return _buildDashboard(context);
+      },
+    );
+  }
+
+  Widget _buildDashboard(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Vendor Dashboard'),
         actions: [
+          IconButton(
+            tooltip: 'Add menu item',
+            onPressed: () => showMenuItemEditor(context),
+            icon: const Icon(Icons.add_circle_outline),
+          ),
           Container(
             margin: const EdgeInsets.only(right: 16),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -103,20 +138,26 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
               stream: _orders,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
-                  return _StreamError(message: 'Unable to load orders: ${snapshot.error}');
+                  return _StreamError(
+                    message: 'Unable to load orders: ${snapshot.error}',
+                  );
                 }
                 if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final orders = snapshot.data!;
+                final uid = _service.currentUser?.uid;
+                final orders = snapshot.data!
+                    .where((order) => order.vendorId == uid)
+                    .toList();
                 if (orders.isEmpty) {
                   return const _EmptySection(message: 'No incoming orders.');
                 }
                 return Column(
                   children: orders.map((order) {
                     final ready = order.status == 'Ready';
-                    final nextStatus =
-                        order.status == 'Received' ? 'Preparing' : 'Ready';
+                    final nextStatus = order.status == 'Received'
+                        ? 'Preparing'
+                        : 'Ready';
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: Card(
@@ -154,7 +195,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                                   ),
                                   Text(
                                     order.pickupTime,
-                                    style: const TextStyle(color: AppTheme.muted),
+                                    style: const TextStyle(
+                                      color: AppTheme.muted,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -200,7 +243,12 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                 if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final items = snapshot.data!;
+                final uid = _service.currentUser?.uid;
+                final items = snapshot.data!
+                    .where((item) =>
+                        item.ownerVendorId == null ||
+                        item.ownerVendorId == uid)
+                    .toList();
                 if (items.isEmpty) {
                   return const _EmptySection(message: 'No menu items found.');
                 }
@@ -211,7 +259,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                       return SwitchListTile(
                         title: Text(item.name),
                         subtitle: Text(
-                          item.inStock ? 'In Stock' : 'Out of Stock',
+                          'Rs. ${item.price} • ${item.inStock ? 'In Stock' : 'Out of Stock'}${item.stockQuantity == null ? '' : ' • ${item.stockQuantity} left'}',
                         ),
                         value: item.inStock,
                         activeThumbColor: AppTheme.emerald,
@@ -226,7 +274,12 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                                   strokeWidth: 2,
                                 ),
                               )
-                            : null,
+                            : IconButton(
+                                tooltip: 'Edit price and stock',
+                                onPressed: () =>
+                                    showMenuItemEditor(context, item: item),
+                                icon: const Icon(Icons.edit_outlined),
+                              ),
                       );
                     }).toList(),
                   ),

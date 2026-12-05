@@ -48,68 +48,178 @@ class CustomDrawer extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
               color: AppTheme.navy,
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  CircleAvatar(
-                    radius: 29,
-                    backgroundColor: Colors.white24,
-                    child: Icon(Icons.person, color: Colors.white, size: 32),
-                  ),
-                  SizedBox(height: 14),
-                  Text(
-                    'Rabia Anees',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  SizedBox(height: 4),
-                  Text('Roll No: 243746', style: TextStyle(color: Colors.white70)),
-                  SizedBox(height: 12),
-                  _StatusBadge(label: 'Offline Ready'),
-                ],
+              child: FutureBuilder<Map<String, dynamic>>(
+                future: CafeteriaService.instance.getCurrentUserProfile(),
+                builder: (context, snapshot) {
+                  final profile = snapshot.data ?? const <String, dynamic>{};
+                  final role = profile['role'] is String
+                      ? (profile['role'] as String).toLowerCase()
+                      : 'student';
+                  final idLabel = role == 'vendor'
+                      ? 'Stall ID'
+                      : role == 'admin'
+                      ? 'Staff ID'
+                      : 'Roll No';
+                  final id = role == 'vendor'
+                      ? profile['vendorId'] ?? profile['roleId']
+                      : role == 'admin'
+                      ? profile['adminId'] ?? profile['roleId']
+                      : profile['rollNumber'] ?? profile['roleId'];
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const CircleAvatar(
+                        radius: 29,
+                        backgroundColor: Colors.white24,
+                        child: Icon(
+                          Icons.person,
+                          color: Colors.white,
+                          size: 32,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        profile['name'] as String? ??
+                            CafeteriaService
+                                .instance
+                                .currentUser
+                                ?.displayName ??
+                            'User',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '$idLabel: ${id is String && id.isNotEmpty ? id : 'Not set'}',
+                        style: const TextStyle(color: Colors.white70),
+                      ),
+                      const SizedBox(height: 12),
+                      _StatusBadge(
+                        label: role[0].toUpperCase() + role.substring(1),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
-            _DrawerLink(
-              icon: Icons.restaurant_menu,
-              title: 'Menu Catalog',
-              onTap: () => Navigator.pushReplacementNamed(context, '/home'),
-            ),
-            _DrawerLink(
-              icon: Icons.receipt_long_outlined,
-              title: 'My Orders',
-              onTap: () => Navigator.pushNamed(context, '/track-order'),
-            ),
-            _DrawerLink(
-              icon: Icons.location_on_outlined,
-              title: 'Pickup Checkpoints',
-              onTap: () => _showCheckpoints(context),
-            ),
-            _DrawerLink(
-              icon: Icons.favorite_border,
-              title: 'Favorites',
-              onTap: () => Navigator.pushReplacementNamed(context, '/profile'),
-            ),
-            _DrawerLink(
-              icon: Icons.settings_outlined,
-              title: 'Settings',
-              onTap: () => Navigator.pushNamed(context, '/profile'),
-            ),
-            _DrawerLink(
-              icon: Icons.info_outline,
-              title: 'About App',
-              onTap: () => showAboutDialog(
-                context: context,
-                applicationName: 'AUMC Cafeteria',
-                applicationVersion: '1.0',
-                children: const [
-                  Text('Campus food pre-orders for Air University Multan Campus.'),
-                ],
+            Expanded(
+              child: FutureBuilder<String>(
+                future: CafeteriaService.instance.getCurrentUserRole(),
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text(
+                          'Unable to load role: ${snapshot.error}',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    );
+                  }
+                  if (!snapshot.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  final role = snapshot.data!;
+                  if (role == 'vendor') {
+                    return ListView(
+                      padding: EdgeInsets.zero,
+                      children: [
+                        _DrawerLink(
+                          icon: Icons.dashboard_outlined,
+                          title: 'Vendor Dashboard',
+                          onTap: () => Navigator.pushReplacementNamed(
+                            context,
+                            '/vendor',
+                          ),
+                        ),
+                        _DrawerLink(
+                          icon: Icons.receipt_long_outlined,
+                          title: 'Incoming Orders',
+                          onTap: () =>
+                              Navigator.pushNamed(context, '/track-order'),
+                        ),
+                        _DrawerLink(
+                          icon: Icons.person_outline,
+                          title: 'Vendor Profile',
+                          onTap: () => Navigator.pushNamed(context, '/profile'),
+                        ),
+                        _DrawerLink(
+                          icon: Icons.settings_outlined,
+                          title: 'Settings',
+                          onTap: () => Navigator.pushNamed(context, '/profile'),
+                        ),
+                      ],
+                    );
+                  }
+                  if (role == 'admin') {
+                    return ListView(
+                      padding: EdgeInsets.zero,
+                      children: [
+                        _DrawerLink(
+                          icon: Icons.admin_panel_settings_outlined,
+                          title: 'Admin Oversight',
+                          onTap: () => Navigator.pushReplacementNamed(
+                            context,
+                            '/admin-alerts',
+                          ),
+                        ),
+                        _DrawerLink(
+                          icon: Icons.person_outline,
+                          title: 'Admin Profile',
+                          onTap: () => Navigator.pushNamed(context, '/profile'),
+                        ),
+                        _DrawerLink(
+                          icon: Icons.settings_outlined,
+                          title: 'Settings',
+                          onTap: () => Navigator.pushNamed(context, '/profile'),
+                        ),
+                      ],
+                    );
+                  }
+                  return ListView(
+                    padding: EdgeInsets.zero,
+                    children: [
+                      _DrawerLink(
+                        icon: Icons.restaurant_menu,
+                        title: 'Menu Catalog',
+                        onTap: () =>
+                            Navigator.pushReplacementNamed(context, '/home'),
+                      ),
+                      _DrawerLink(
+                        icon: Icons.receipt_long_outlined,
+                        title: 'My Orders',
+                        onTap: () =>
+                            Navigator.pushNamed(context, '/track-order'),
+                      ),
+                      _DrawerLink(
+                        icon: Icons.location_on_outlined,
+                        title: 'Pickup Checkpoints',
+                        onTap: () => _showCheckpoints(context),
+                      ),
+                      _DrawerLink(
+                        icon: Icons.favorite_border,
+                        title: 'Favorites',
+                        onTap: () => Navigator.pushNamed(context, '/favorites'),
+                      ),
+                      _DrawerLink(
+                        icon: Icons.person_outline,
+                        title: 'My Profile',
+                        onTap: () => Navigator.pushNamed(context, '/profile'),
+                      ),
+                      _DrawerLink(
+                        icon: Icons.settings_outlined,
+                        title: 'Settings',
+                        onTap: () => Navigator.pushNamed(context, '/profile'),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
-            const Spacer(),
             Padding(
               padding: const EdgeInsets.all(16),
               child: SizedBox(

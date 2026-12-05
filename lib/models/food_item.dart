@@ -8,6 +8,9 @@ class FoodItem {
     required this.category,
     required this.icon,
     this.inStock = true,
+    this.description = '',
+    this.stockQuantity,
+    this.ownerVendorId,
   });
 
   final String id;
@@ -16,6 +19,14 @@ class FoodItem {
   final String category;
   final IconData icon;
   final bool inStock;
+  final String description;
+  final int? stockQuantity;
+  final String? ownerVendorId;
+
+  bool get isOrderable =>
+      inStock &&
+      ownerVendorId?.isNotEmpty == true &&
+      (stockQuantity == null || stockQuantity! > 0);
 
   factory FoodItem.fromMap(String id, Map<String, dynamic> data) {
     final category = data['category'] as String? ?? 'Other';
@@ -27,6 +38,9 @@ class FoodItem {
       category: category,
       icon: iconFor(name, category),
       inStock: data['inStock'] as bool? ?? false,
+      description: data['description'] as String? ?? '',
+      stockQuantity: (data['stockQuantity'] as num?)?.toInt(),
+      ownerVendorId: data['ownerVendorId'] as String?,
     );
   }
 

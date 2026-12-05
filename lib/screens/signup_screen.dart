@@ -13,7 +13,7 @@ class SignupScreen extends StatefulWidget {
 class _SignupScreenState extends State<SignupScreen> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
-  final _rollNumber = TextEditingController();
+  final _roleId = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
   String _role = 'Student';
@@ -23,7 +23,7 @@ class _SignupScreenState extends State<SignupScreen> {
   @override
   void dispose() {
     _name.dispose();
-    _rollNumber.dispose();
+    _roleId.dispose();
     _email.dispose();
     _password.dispose();
     super.dispose();
@@ -37,7 +37,7 @@ class _SignupScreenState extends State<SignupScreen> {
     try {
       route = await CafeteriaService.instance.createAccount(
         name: _name.text,
-        rollNumber: _rollNumber.text,
+        roleId: _roleId.text,
         email: _email.text,
         password: _password.text,
         role: _role,
@@ -125,14 +125,22 @@ class _SignupScreenState extends State<SignupScreen> {
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
-                      controller: _rollNumber,
-                      decoration: const InputDecoration(
-                        labelText: 'Roll Number',
-                        prefixIcon: Icon(Icons.badge_outlined),
+                      controller: _roleId,
+                      decoration: InputDecoration(
+                        labelText: switch (_role) {
+                          'Vendor' => 'Vendor / Stall ID',
+                          'Admin' => 'Admin / Staff ID',
+                          _ => 'Roll Number',
+                        },
+                        prefixIcon: const Icon(Icons.badge_outlined),
                       ),
                       validator: (value) =>
                           value == null || value.trim().isEmpty
-                          ? 'Enter your roll number'
+                          ? 'Enter your ${switch (_role) {
+                              'Vendor' => 'vendor or stall ID',
+                              'Admin' => 'admin or staff ID',
+                              _ => 'roll number',
+                            }}'
                           : null,
                     ),
                     const SizedBox(height: 12),

@@ -44,7 +44,10 @@ class BottomNavBar extends StatelessWidget {
         }
         if (index == 0) Navigator.pushReplacementNamed(context, '/home');
         if (index == 1) Navigator.pushNamed(context, '/track-order');
-        if (index == 2 || index == 3) {
+        if (index == 2) {
+          Navigator.pushNamed(context, '/favorites');
+        }
+        if (index == 3) {
           Navigator.pushReplacementNamed(context, '/profile');
         }
       },

@@ -22,9 +22,10 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
   bool _drink = false;
   bool _isSaving = false;
   bool _isLoadingProfile = true;
+  bool _isStudentRole = false;
 
-  int get _total =>
-      widget.item.price + (_extraCheese ? 50 : 0) + (_drink ? 50 : 0);
+  int _totalFor(FoodItem item) =>
+      item.price + (_extraCheese ? 50 : 0) + (_drink ? 50 : 0);
 
   @override
   void initState() {
@@ -36,7 +37,12 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
     try {
       final profile = await CafeteriaService.instance.getCurrentUserProfile();
       if (mounted) {
-        _rollNumber.text = profile['rollNumber'] as String? ?? '';
+        final role = profile['role'];
+        _isStudentRole =
+            role is String && CafeteriaService.normalizeRole(role) == 'student';
+        _rollNumber.text = _isStudentRole
+            ? profile['rollNumber'] as String? ?? ''
+            : '';
       }
     } catch (error) {
       if (mounted) {
@@ -55,8 +61,9 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
     super.dispose();
   }
 
-  Future<void> _confirmOrder() async {
+  Future<void> _confirmOrder(FoodItem item) async {
     if (!_formKey.currentState!.validate()) return;
+    final total = _totalFor(item);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -65,12 +72,12 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _PriceLine(label: widget.item.name, price: widget.item.price),
+            _PriceLine(label: item.name, price: item.price),
             if (_extraCheese)
               const _PriceLine(label: 'Extra Cheese', price: 50),
             if (_drink) const _PriceLine(label: 'Drink', price: 50),
             const Divider(height: 24),
-            _PriceLine(label: 'Total', price: _total, bold: true),
+            _PriceLine(label: 'Total', price: total, bold: true),
             const SizedBox(height: 8),
             Text(
               'Pickup: $_breakSlot',
@@ -96,9 +103,9 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
     String? errorMessage;
     try {
       orderId = await CafeteriaService.instance.createOrder(
-        itemName: widget.item.name,
+        itemId: item.id,
+        itemName: item.name,
         itemCount: 1 + (_drink ? 1 : 0),
-        total: _total,
         pickupTime: _breakSlot,
         rollNumber: _rollNumber.text,
         spiceLevel: _spiceLevel,
@@ -121,6 +128,32 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return StreamBuilder<FoodItem?>(
+      stream: CafeteriaService.instance.watchMenuItem(widget.item.id),
+      builder: (context, itemSnapshot) {
+        if (itemSnapshot.hasError) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Customize Order')),
+            body: Center(
+              child: Text(
+                'Unable to load current menu price: ${itemSnapshot.error}',
+              ),
+            ),
+          );
+        }
+        if (itemSnapshot.hasData && itemSnapshot.data == null) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Customize Order')),
+            body: Center(child: Text('This menu item is no longer available.')),
+          );
+        }
+        final item = itemSnapshot.data ?? widget.item;
+        return _buildOrderForm(context, item);
+      },
+    );
+  }
+
+  Widget _buildOrderForm(BuildContext context, FoodItem item) {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -141,13 +174,17 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
                   contentPadding: const EdgeInsets.all(14),
                   leading: CircleAvatar(
                     backgroundColor: AppTheme.background,
-                    child: Icon(widget.item.icon, color: AppTheme.navy),
+                    child: Icon(item.icon, color: AppTheme.navy),
                   ),
                   title: Text(
-                    widget.item.name,
+                    item.name,
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
-                  subtitle: Text('Rs. ${widget.item.price}'),
+                  subtitle: Text(
+                    item.description.isEmpty
+                        ? 'Rs. ${item.price}'
+                        : 'Rs. ${item.price}\n${item.description}',
+                  ),
                 ),
               ),
               const SizedBox(height: 20),
@@ -218,6 +255,7 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
               const SizedBox(height: 14),
               TextFormField(
                 controller: _rollNumber,
+                enabled: _isStudentRole,
                 decoration: const InputDecoration(
                   labelText: 'Roll Number',
                   prefixIcon: Icon(Icons.badge_outlined),
@@ -231,14 +269,18 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 alignment: Alignment.center,
                 child: Text(
-                  'Total: Rs. $_total',
+                  'Total: Rs. ${_totalFor(item)}',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
               ElevatedButton(
-                onPressed: _isSaving || _isLoadingProfile
+                onPressed:
+                    _isSaving ||
+                        _isLoadingProfile ||
+                        !_isStudentRole ||
+                        !item.isOrderable
                     ? null
-                    : _confirmOrder,
+                    : () => _confirmOrder(item),
                 child: _isSaving
                     ? const SizedBox(
                         height: 22,
@@ -248,7 +290,13 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
                           color: Colors.white,
                         ),
                       )
-                    : const Text('Confirm Pre-Order'),
+                    : Text(
+                        item.isOrderable
+                            ? 'Confirm Pre-Order'
+                            : item.ownerVendorId == null
+                            ? 'Vendor Setup Needed'
+                            : 'Out of Stock',
+                      ),
               ),
             ],
           ),

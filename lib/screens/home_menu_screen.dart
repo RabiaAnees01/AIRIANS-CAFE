@@ -16,12 +16,53 @@ class HomeMenuScreen extends StatefulWidget {
 class _HomeMenuScreenState extends State<HomeMenuScreen> {
   final _search = TextEditingController();
   String _category = 'All';
-  static const _categories = ['All', 'Fast Food', 'Desi', 'Drinks'];
+  late final Future<Map<String, dynamic>> _profile;
+  final Set<String> _favoriteItemIds = {};
 
   @override
   void initState() {
     super.initState();
+    _profile = CafeteriaService.instance.getCurrentUserProfile();
     _seedMenu();
+    _loadFavorites();
+  }
+
+  Future<void> _loadFavorites() async {
+    try {
+      final profile = await _profile;
+      final ids = profile['favoriteItemIds'];
+      if (!mounted || ids is! List) return;
+      setState(() {
+        _favoriteItemIds
+          ..clear()
+          ..addAll(ids.whereType<String>());
+      });
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to load favorites: $error')),
+      );
+    }
+  }
+
+  Future<void> _toggleFavorite(FoodItem item) async {
+    final favorite = !_favoriteItemIds.contains(item.id);
+    try {
+      await CafeteriaService.instance.setFavorite(item.id, favorite: favorite);
+      if (!mounted) return;
+      setState(() {
+        if (favorite) {
+          _favoriteItemIds.add(item.id);
+        } else {
+          _favoriteItemIds.remove(item.id);
+        }
+      });
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to update favorite: $error')),
+      );
+    }
   }
 
   Future<void> _seedMenu() async {
@@ -71,22 +112,28 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                         ),
                       ),
                       const Spacer(),
-                      IconButton(
-                        tooltip: 'Alerts',
-                        onPressed: () =>
-                            Navigator.pushNamed(context, '/admin-alerts'),
-                        color: Colors.white,
-                        icon: const Icon(Icons.notifications_none),
-                      ),
                     ],
                   ),
-                  const Text(
-                    'Salam, Student',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  FutureBuilder<String>(
+                    future: CafeteriaService.instance.getCurrentUserName(),
+                    builder: (context, snapshot) {
+                      final fallback =
+                          CafeteriaService.instance.currentUser?.displayName
+                                  ?.trim()
+                                  .isNotEmpty ==
+                              true
+                          ? CafeteriaService.instance.currentUser!.displayName!
+                                .trim()
+                          : 'there';
+                      return Text(
+                        'Salam, ${snapshot.data ?? fallback}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      );
+                    },
                   ),
                   const SizedBox(height: 5),
                   const Text(
@@ -112,32 +159,6 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                 ],
               ),
             ),
-            SizedBox(
-              height: 62,
-              child: ListView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                scrollDirection: Axis.horizontal,
-                children: _categories.map((category) {
-                  final selected = category == _category;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(category),
-                      selected: selected,
-                      selectedColor: AppTheme.navy,
-                      labelStyle: TextStyle(
-                        color: selected ? Colors.white : AppTheme.ink,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      onSelected: (_) => setState(() => _category = category),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
             Expanded(
               child: StreamBuilder<List<FoodItem>>(
                 stream: CafeteriaService.instance.menuItems,
@@ -150,6 +171,14 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                   if (!snapshot.hasData) {
                     return const Center(child: CircularProgressIndicator());
                   }
+                  final categories =
+                      snapshot.data!
+                          .map((item) => item.category)
+                          .toSet()
+                          .toList()
+                        ..sort();
+                  categories.insert(0, 'All');
+                  if (!categories.contains(_category)) _category = 'All';
                   final visibleItems = snapshot.data!.where((item) {
                     final matchesCategory =
                         _category == 'All' || item.category == _category;
@@ -159,22 +188,62 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                   if (visibleItems.isEmpty) {
                     return const Center(child: Text('No food found.'));
                   }
-                  return LayoutBuilder(
-                    builder: (context, constraints) {
-                      final columns = constraints.maxWidth > 650 ? 3 : 2;
-                      return GridView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                        itemCount: visibleItems.length,
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: columns,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                          childAspectRatio: 0.78,
+                  return Column(
+                    children: [
+                      SizedBox(
+                        height: 62,
+                        child: ListView(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          scrollDirection: Axis.horizontal,
+                          children: categories.map((category) {
+                            final selected = category == _category;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                label: Text(category),
+                                selected: selected,
+                                selectedColor: AppTheme.navy,
+                                labelStyle: TextStyle(
+                                  color: selected ? Colors.white : AppTheme.ink,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                onSelected: (_) =>
+                                    setState(() => _category = category),
+                              ),
+                            );
+                          }).toList(),
                         ),
-                        itemBuilder: (context, index) =>
-                            _FoodCard(item: visibleItems[index]),
-                      );
-                    },
+                      ),
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final columns = constraints.maxWidth > 650 ? 3 : 2;
+                            return GridView.builder(
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                              itemCount: visibleItems.length,
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: columns,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 12,
+                                    childAspectRatio: 0.78,
+                                  ),
+                              itemBuilder: (context, index) => _FoodCard(
+                                item: visibleItems[index],
+                                isFavorite: _favoriteItemIds.contains(
+                                  visibleItems[index].id,
+                                ),
+                                onFavoriteTap: () =>
+                                    _toggleFavorite(visibleItems[index]),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                   );
                 },
               ),
@@ -188,9 +257,15 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
 }
 
 class _FoodCard extends StatelessWidget {
-  const _FoodCard({required this.item});
+  const _FoodCard({
+    required this.item,
+    required this.isFavorite,
+    required this.onFavoriteTap,
+  });
 
   final FoodItem item;
+  final bool isFavorite;
+  final VoidCallback onFavoriteTap;
 
   @override
   Widget build(BuildContext context) {
@@ -202,27 +277,51 @@ class _FoodCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: AppTheme.background,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(item.icon, color: AppTheme.navy, size: 48),
+              child: Stack(
+                children: [
+                  Container(
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: AppTheme.background,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(item.icon, color: AppTheme.navy, size: 48),
+                  ),
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    child: IconButton(
+                      tooltip: isFavorite
+                          ? 'Remove from favorites'
+                          : 'Add to favorites',
+                      onPressed: onFavoriteTap,
+                      icon: Icon(
+                        isFavorite ? Icons.favorite : Icons.favorite_border,
+                        color: isFavorite ? AppTheme.amber : AppTheme.muted,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 9),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: (item.inStock ? AppTheme.emerald : AppTheme.muted)
+                color: (item.isOrderable ? AppTheme.emerald : AppTheme.muted)
                     .withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
-                item.inStock ? 'In Stock' : 'Out of Stock',
+                item.isOrderable
+                    ? 'In Stock'
+                    : item.ownerVendorId == null
+                    ? 'Vendor Setup Needed'
+                    : 'Out of Stock',
                 style: TextStyle(
-                  color: item.inStock ? AppTheme.emerald : AppTheme.muted,
+                  color: item.isOrderable
+                      ? AppTheme.emerald
+                      : AppTheme.muted,
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                 ),
@@ -258,7 +357,7 @@ class _FoodCard extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    onPressed: item.inStock
+                    onPressed: item.isOrderable
                         ? () => Navigator.pushNamed(
                             context,
                             '/customize-order',

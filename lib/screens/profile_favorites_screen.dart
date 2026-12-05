@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/food_item.dart';
+import '../models/order_model.dart';
 import '../services/cafeteria_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav_bar.dart';
@@ -16,34 +17,123 @@ class _ProfileFavoritesScreenState extends State<ProfileFavoritesScreen> {
   final _service = CafeteriaService.instance;
   late final Future<Map<String, dynamic>> _profile = _service
       .getCurrentUserProfile();
-  bool _isOrdering = false;
 
-  Future<void> _reorder() async {
-    setState(() => _isOrdering = true);
-    String? orderId;
-    String? errorMessage;
+  Future<void> _openSettings() async {
     try {
       final profile = await _profile;
-      orderId = await _service.createOrder(
-        itemName: FoodItem.pizza.name,
+      if (!mounted) return;
+      final settings = profile['settings'] is Map
+          ? Map<String, dynamic>.from(profile['settings'] as Map)
+          : <String, dynamic>{};
+      var orderUpdates = settings['orderUpdates'] as bool? ?? true;
+      var offlineMode = settings['offlineMode'] as bool? ?? false;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('Profile Settings'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Order updates'),
+                  subtitle: const Text('Save whether you want order updates'),
+                  value: orderUpdates,
+                  onChanged: (value) async {
+                    try {
+                      await _service.saveProfileSetting('orderUpdates', value);
+                      setDialogState(() => orderUpdates = value);
+                    } catch (error) {
+                      if (dialogContext.mounted) {
+                        _showMessage('Unable to save setting: $error');
+                      }
+                    }
+                  },
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Offline mode'),
+                  subtitle: const Text(
+                    'Pause Firestore network sync and use cached data',
+                  ),
+                  value: offlineMode,
+                  onChanged: (value) async {
+                    try {
+                      await _service.setOfflineMode(value);
+                      setDialogState(() => offlineMode = value);
+                    } catch (error) {
+                      if (dialogContext.mounted) {
+                        _showMessage('Unable to save setting: $error');
+                      }
+                    }
+                  },
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () async {
+                  try {
+                    await _service.signOut();
+                    if (dialogContext.mounted) {
+                      Navigator.pushNamedAndRemoveUntil(
+                        dialogContext,
+                        '/login',
+                        (_) => false,
+                      );
+                    }
+                  } catch (error) {
+                    if (dialogContext.mounted) {
+                      _showMessage('Unable to sign out: $error');
+                    }
+                  }
+                },
+                child: const Text('Sign Out'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Done'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) _showMessage('Unable to load settings: $error');
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _reorder() async {
+    try {
+      final item = await _service.menuItems.first;
+      final pizza = item.where((food) => food.id == FoodItem.pizza.id);
+      if (pizza.isEmpty || !pizza.first.isOrderable) {
+        _showMessage('Pizza is currently unavailable to reorder.');
+        return;
+      }
+      final profile = await _profile;
+      final orderId = await _service.createOrder(
+        itemId: pizza.first.id,
+        itemName: pizza.first.name,
         itemCount: 1,
-        total: FoodItem.pizza.price,
         pickupTime: '11:30 AM Break',
         rollNumber: profile['rollNumber'] as String? ?? '',
         spiceLevel: 'Medium',
         addOns: const [],
       );
+      if (mounted) {
+        Navigator.pushNamed(context, '/track-order', arguments: orderId);
+      }
     } catch (error) {
-      errorMessage = 'Unable to reorder: $error';
+      _showMessage('Unable to reorder: $error');
     }
-    if (!mounted) return;
-    setState(() => _isOrdering = false);
-    if (errorMessage != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(errorMessage)));
-      return;
-    }
-    Navigator.pushNamed(context, '/track-order', arguments: orderId);
   }
 
   @override
@@ -54,56 +144,66 @@ class _ProfileFavoritesScreenState extends State<ProfileFavoritesScreen> {
         actions: [
           IconButton(
             tooltip: 'Settings',
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: const Text('Settings'),
-                content: const Text('Profile settings are available offline.'),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Close'),
-                  ),
-                ],
-              ),
-            ),
+            onPressed: _openSettings,
             icon: const Icon(Icons.settings_outlined),
           ),
         ],
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
-          children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Row(
-                  children: [
-                    const CircleAvatar(
-                      radius: 30,
-                      backgroundColor: AppTheme.background,
-                      child: Icon(Icons.person, color: AppTheme.navy, size: 34),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: FutureBuilder<Map<String, dynamic>>(
-                        future: _profile,
-                        builder: (context, snapshot) {
-                          if (snapshot.hasError) {
-                            return Text(
-                              'Unable to load profile: ${snapshot.error}',
-                              style: const TextStyle(color: AppTheme.muted),
-                            );
-                          }
-                          if (!snapshot.hasData) {
-                            return const LinearProgressIndicator();
-                          }
-                          return Column(
+        child: FutureBuilder<Map<String, dynamic>>(
+          future: _profile,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text('Unable to load profile: ${snapshot.error}'),
+                ),
+              );
+            }
+            if (!snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final profile = snapshot.data!;
+            final role = CafeteriaService.normalizeRole(
+              profile['role'] as String? ?? 'student',
+            );
+            final idLabel = switch (role) {
+              'vendor' => 'Stall ID',
+              'admin' => 'Staff ID',
+              _ => 'Roll No',
+            };
+            final profileId = switch (role) {
+              'vendor' => profile['vendorId'] ?? profile['roleId'],
+              'admin' => profile['adminId'] ?? profile['roleId'],
+              _ => profile['rollNumber'] ?? profile['roleId'],
+            };
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
+              children: [
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Row(
+                      children: [
+                        const CircleAvatar(
+                          radius: 30,
+                          backgroundColor: AppTheme.background,
+                          child: Icon(
+                            Icons.person,
+                            color: AppTheme.navy,
+                            size: 34,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                snapshot.data!['name'] as String? ?? 'User',
+                                profile['name'] as String? ??
+                                    _service.currentUser?.displayName ??
+                                    'User',
                                 style: const TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.w700,
@@ -111,113 +211,189 @@ class _ProfileFavoritesScreenState extends State<ProfileFavoritesScreen> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Roll No: ${snapshot.data!['rollNumber'] as String? ?? 'Not set'}',
+                                '$idLabel: ${profileId is String && profileId.isNotEmpty ? profileId : 'Not set'}',
                                 style: const TextStyle(color: AppTheme.muted),
                               ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppTheme.emerald.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Text(
-                        'Offline Ready',
-                        style: TextStyle(
-                          color: AppTheme.emerald,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 22),
-            _SectionHeader(
-              title: 'My Favorites',
-              action: 'See All',
-              onTap: () {},
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(child: _FavoriteCard(item: FoodItem.pizza)),
-                const SizedBox(width: 12),
-                Expanded(child: _FavoriteCard(item: FoodItem.burger)),
-              ],
-            ),
-            const SizedBox(height: 22),
-            _SectionHeader(
-              title: 'Recent Orders',
-              action: 'See All',
-              onTap: () => Navigator.pushNamed(context, '/track-order'),
-            ),
-            const SizedBox(height: 10),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        const CircleAvatar(
-                          backgroundColor: AppTheme.background,
-                          child: Icon(
-                            Icons.local_pizza_outlined,
-                            color: AppTheme.navy,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        const Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
+                              const SizedBox(height: 4),
                               Text(
-                                'Pizza',
-                                style: TextStyle(fontWeight: FontWeight.w700),
-                              ),
-                              SizedBox(height: 3),
-                              Text(
-                                'Delivered • Today',
-                                style: TextStyle(color: AppTheme.muted),
+                                role[0].toUpperCase() + role.substring(1),
+                                style: const TextStyle(
+                                  color: AppTheme.navy,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ],
                           ),
-                        ),
-                        const Text(
-                          'Rs. 450',
-                          style: TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: _isOrdering ? null : _reorder,
-                        icon: const Icon(Icons.replay, size: 18),
-                        label: _isOrdering
-                            ? const Text('Placing order...')
-                            : const Text('1-Tap Reorder'),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-          ],
+                const SizedBox(height: 22),
+                if (role == 'student') ...[
+                  _SectionHeader(
+                    title: 'My Favorites',
+                    action: 'See All',
+                    onTap: () => Navigator.pushNamed(context, '/favorites'),
+                  ),
+                  const SizedBox(height: 10),
+                  _FavoritePreview(profile: profile),
+                  const SizedBox(height: 22),
+                  _SectionHeader(
+                    title: 'Recent Orders',
+                    action: 'See All',
+                    onTap: () => Navigator.pushNamed(context, '/track-order'),
+                  ),
+                  const SizedBox(height: 10),
+                  _RecentOrders(onReorder: _reorder),
+                ] else if (role == 'vendor') ...[
+                  Text(
+                    'Vendor account',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Manage your incoming orders, menu items, prices, and stock from the vendor dashboard.',
+                    style: TextStyle(color: AppTheme.muted),
+                  ),
+                  const SizedBox(height: 14),
+                  ElevatedButton.icon(
+                    onPressed: () =>
+                        Navigator.pushReplacementNamed(context, '/vendor'),
+                    icon: const Icon(Icons.dashboard_outlined),
+                    label: const Text('Open Vendor Dashboard'),
+                  ),
+                ] else ...[
+                  Text(
+                    'Administrator account',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Review live cafeteria alerts, vendors, menu stock, prices, and orders.',
+                    style: TextStyle(color: AppTheme.muted),
+                  ),
+                  const SizedBox(height: 14),
+                  ElevatedButton.icon(
+                    onPressed: () => Navigator.pushReplacementNamed(
+                      context,
+                      '/admin-alerts',
+                    ),
+                    icon: const Icon(Icons.admin_panel_settings_outlined),
+                    label: const Text('Open Admin Oversight'),
+                  ),
+                ],
+              ],
+            );
+          },
         ),
       ),
-      bottomNavigationBar: const BottomNavBar(selectedIndex: 3),
+      bottomNavigationBar: FutureBuilder<String>(
+        future: _service.getCurrentUserRole(),
+        builder: (context, snapshot) {
+          if (snapshot.data == 'admin') return const SizedBox.shrink();
+          return BottomNavBar(
+            selectedIndex: 3,
+            vendor: snapshot.data == 'vendor',
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _FavoritePreview extends StatelessWidget {
+  const _FavoritePreview({required this.profile});
+
+  final Map<String, dynamic> profile;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<List<FoodItem>>(
+    stream: CafeteriaService.instance.menuItems,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return Text('Unable to load favorites: ${snapshot.error}');
+      }
+      if (!snapshot.hasData) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      final ids = profile['favoriteItemIds'];
+      final favorites = snapshot.data!
+          .where((item) => ids is List && ids.contains(item.id))
+          .toList();
+      if (favorites.isEmpty) {
+        return const Text(
+          'No favorites yet. Tap the heart on a menu item to save it.',
+          style: TextStyle(color: AppTheme.muted),
+        );
+      }
+      return SizedBox(
+        height: 122,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: favorites.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
+          itemBuilder: (context, index) => SizedBox(
+            width: 180,
+            child: _FavoriteCard(item: favorites[index]),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _RecentOrders extends StatelessWidget {
+  const _RecentOrders({required this.onReorder});
+
+  final VoidCallback onReorder;
+
+  @override
+  Widget build(BuildContext context) {
+    final user = CafeteriaService.instance.currentUser;
+    if (user == null) return const Text('Please sign in to view orders.');
+    return StreamBuilder<List<OrderModel>>(
+      stream: CafeteriaService.instance.getOrdersForUser(user.uid),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Text('Unable to load recent orders: ${snapshot.error}');
+        }
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.data!.isEmpty) {
+          return const Text(
+            'No recent orders yet.',
+            style: TextStyle(color: AppTheme.muted),
+          );
+        }
+        return Column(
+          children: snapshot.data!
+              .map(
+                (order) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Card(
+                    child: ListTile(
+                      leading: const CircleAvatar(
+                        backgroundColor: AppTheme.background,
+                        child: Icon(
+                          Icons.receipt_long_outlined,
+                          color: AppTheme.navy,
+                        ),
+                      ),
+                      title: Text(order.itemName),
+                      subtitle: Text('${order.status} • Token ${order.token}'),
+                      trailing: Text(
+                        'Rs. ${order.total}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                ),
+              )
+              .toList(),
+        );
+      },
     );
   }
 }
@@ -231,30 +407,27 @@ class _FavoriteCard extends StatelessWidget {
   Widget build(BuildContext context) => Card(
     child: Padding(
       padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            children: [
-              Expanded(child: Icon(item.icon, color: AppTheme.navy, size: 30)),
-              const Icon(Icons.favorite, color: AppTheme.amber, size: 19),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            item.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Rs. ${item.price}',
-            style: const TextStyle(
-              color: AppTheme.navy,
-              fontWeight: FontWeight.w700,
+          Icon(item.icon, color: AppTheme.navy, size: 30),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  item.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                Text('Rs. ${item.price}'),
+              ],
             ),
           ),
+          const Icon(Icons.favorite, color: AppTheme.amber, size: 19),
         ],
       ),
     ),

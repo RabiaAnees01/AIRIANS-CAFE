@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'models/food_item.dart';
 import 'screens/admin_alerts_screen.dart';
 import 'screens/customize_order_screen.dart';
+import 'screens/favorites_screen.dart';
 import 'screens/home_menu_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/profile_favorites_screen.dart';
@@ -71,6 +72,11 @@ class AumcCafeteriaApp extends StatelessWidget {
           case '/profile':
             return MaterialPageRoute<void>(
               builder: (_) => const ProfileFavoritesScreen(),
+              settings: settings,
+            );
+          case '/favorites':
+            return MaterialPageRoute<void>(
+              builder: (_) => const FavoritesScreen(),
               settings: settings,
             );
           case '/vendor':
