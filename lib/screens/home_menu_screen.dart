@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/food_item.dart';
+import '../models/in_app_notification.dart';
+import '../models/order_model.dart';
 import '../services/cafeteria_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav_bar.dart';
@@ -130,12 +132,9 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                         ),
                       ),
                       const Spacer(),
-                      IconButton(
-                        tooltip: 'Notifications',
-                        color: Colors.white,
+                      _UnreadNotificationBell(
                         onPressed: () =>
                             Navigator.pushNamed(context, '/notifications'),
-                        icon: const Icon(Icons.notifications_none_outlined),
                       ),
                     ],
                   ),
@@ -343,9 +342,7 @@ class _FoodCard extends StatelessWidget {
                     ? 'Vendor Setup Needed'
                     : 'Out of Stock',
                 style: TextStyle(
-                  color: item.isOrderable
-                      ? AppTheme.emerald
-                      : AppTheme.muted,
+                  color: item.isOrderable ? AppTheme.emerald : AppTheme.muted,
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                 ),
@@ -392,11 +389,7 @@ class _FoodCard extends StatelessWidget {
                             arguments: item,
                           )
                         : null,
-                    child: Text(
-                      item.isOrderable
-                          ? '+ Add'
-                          : 'Unavailable',
-                    ),
+                    child: Text(item.isOrderable ? '+ Add' : 'Unavailable'),
                   ),
                 ),
               ],
@@ -406,4 +399,119 @@ class _FoodCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _UnreadNotificationBell extends StatefulWidget {
+  const _UnreadNotificationBell({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  State<_UnreadNotificationBell> createState() =>
+      _UnreadNotificationBellState();
+}
+
+class _UnreadNotificationBellState extends State<_UnreadNotificationBell> {
+  final _service = CafeteriaService.instance;
+  late final _profileStream = _service.watchCurrentUserProfile();
+  late final _notificationsStream = _service.currentUserNotifications;
+  late final _ordersStream = _service.currentUser == null
+      ? Stream<List<OrderModel>>.value(const [])
+      : _service.getOrdersForUser(_service.currentUser!.uid);
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<Map<String, dynamic>>(
+    stream: _profileStream,
+    builder: (context, profileSnapshot) {
+      final profile = profileSnapshot.data ?? const <String, dynamic>{};
+      final settings = profile['settings'] is Map
+          ? Map<String, dynamic>.from(profile['settings'] as Map)
+          : const <String, dynamic>{};
+      final orderUpdates = settings['orderUpdates'] as bool? ?? true;
+      final role = (profile['role'] as String? ?? '').toLowerCase();
+      final readValue = profile['readNotificationIds'];
+      final readIds = readValue is List
+          ? readValue.whereType<String>().toSet()
+          : <String>{};
+
+      return StreamBuilder<List<Map<String, dynamic>>>(
+        stream: _notificationsStream,
+        builder: (context, notificationsSnapshot) {
+          final unreadDocuments = (notificationsSnapshot.data ?? const [])
+              .where((notification) {
+                final isOrder = (notification['type'] as String? ?? '')
+                    .toLowerCase()
+                    .contains('order');
+                return notification['isRead'] != true &&
+                    (orderUpdates || !isOrder);
+              })
+              .length;
+          final unreadSamples = InAppNotification.sampleIds
+              .where(
+                (id) =>
+                    (orderUpdates || id != InAppNotification.sampleIds.first) &&
+                    !readIds.contains(id),
+              )
+              .length;
+          final count = unreadSamples + unreadDocuments;
+          if (role == 'student' && orderUpdates) {
+            return StreamBuilder<List<OrderModel>>(
+              stream: _ordersStream,
+              builder: (context, ordersSnapshot) {
+                final unreadOrders =
+                    (ordersSnapshot.data ?? const <OrderModel>[])
+                        .where(
+                          (order) => !readIds.contains(
+                            InAppNotification.orderNotificationId(
+                              order.id,
+                              order.status,
+                            ),
+                          ),
+                        )
+                        .length;
+                return _buildBell(count + unreadOrders);
+              },
+            );
+          }
+          return _buildBell(count);
+        },
+      );
+    },
+  );
+
+  Widget _buildBell(int unreadCount) => IconButton(
+    tooltip: unreadCount == 0
+        ? 'Notifications'
+        : '$unreadCount unread notifications',
+    color: Colors.white,
+    onPressed: widget.onPressed,
+    icon: Stack(
+      clipBehavior: Clip.none,
+      children: [
+        const Icon(Icons.notifications_none_outlined),
+        if (unreadCount > 0)
+          Positioned(
+            top: -5,
+            right: -7,
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              decoration: const BoxDecoration(
+                color: AppTheme.amber,
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                unreadCount > 99 ? '99+' : '$unreadCount',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }

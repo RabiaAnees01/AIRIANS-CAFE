@@ -36,7 +36,12 @@ service cloud.firestore {
         && request.auth.uid == uid
         && request.resource.data.role == resource.data.role
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['settings', 'favoriteItemIds', 'updatedAt'])
+          .hasOnly([
+            'settings',
+            'favoriteItemIds',
+            'readNotificationIds',
+            'updatedAt'
+          ])
       );
       allow delete: if isAdmin();
     }
@@ -94,6 +99,16 @@ service cloud.firestore {
 
     match /admin_alerts/{alertId} {
       allow read, write: if isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if signedIn()
+        && resource.data.userId == request.auth.uid;
+      allow create, delete: if isAdmin();
+      allow update: if signedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['isRead', 'readAt']);
     }
 
     match /alerts/{alertId} {

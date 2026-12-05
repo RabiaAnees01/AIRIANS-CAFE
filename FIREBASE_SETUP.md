@@ -1,9 +1,11 @@
 # Firebase rules setup
 
-The app reads authenticated menu items, a user's own profile and orders, and
-role-scoped vendor/admin data. Permission-denied screens now explain that the
-project rules need administrator attention instead of showing an unexplained
-Firestore exception.
+The app reads authenticated menu items, a user's own profile, orders, and
+notifications, plus role-scoped vendor/admin data. Users can update their own
+notification read markers; notification documents are read only by their
+recipient and are created or deleted by admins. Permission-denied screens now
+explain that the project rules need administrator attention instead of showing
+an unexplained Firestore exception.
 
 The checked-in `firestore.rules` and `storage.rules` restrict access by
 authenticated account and role. Self-service account creation is limited to

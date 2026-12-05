@@ -57,5 +57,25 @@ void main() {
       expect(available.isOrderable, isTrue);
       expect(depleted.isOrderable, isFalse);
     });
+
+    test('matches missing or blank image URLs to food-category fallbacks', () {
+      final item = FoodItem.fromMap('custom-drink', {
+        'name': 'Custom cooler',
+        'category': 'Drinks',
+        'imageUrl': ' ',
+        'imageAsset': 'assets/images/custom-drink.jpg',
+      });
+
+      expect(item.imageUrl, isNull);
+      expect(item.imageAsset, 'assets/images/custom-drink.jpg');
+      expect(
+        FoodItem.defaultImageFor(item.name, item.category),
+        contains('photo-1544145945-f90425340c7e'),
+      );
+      expect(
+        FoodItem.fallbackAssetFor(item.name, item.category),
+        'assets/images/drinks-fallback.jpg',
+      );
+    });
   });
 }

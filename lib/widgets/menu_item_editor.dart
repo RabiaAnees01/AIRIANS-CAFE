@@ -35,6 +35,14 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
   late final TextEditingController _category = TextEditingController(
     text: widget.item?.category ?? '',
   );
+  late final TextEditingController _imageUrl = TextEditingController(
+    text:
+        widget.item?.imageUrl ??
+        FoodItem.defaultImageFor(
+          widget.item?.name ?? '',
+          widget.item?.category ?? '',
+        ),
+  );
   late final TextEditingController _description = TextEditingController(
     text: widget.item?.description ?? '',
   );
@@ -52,6 +60,7 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
     _name.dispose();
     _price.dispose();
     _category.dispose();
+    _imageUrl.dispose();
     _description.dispose();
     _quantity.dispose();
     super.dispose();
@@ -64,19 +73,22 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
       final price = int.parse(_price.text.trim());
       final quantityText = _quantity.text.trim();
       final quantity = quantityText.isEmpty ? null : int.parse(quantityText);
+      final messenger = ScaffoldMessenger.of(context);
+      late final bool imageUploaded;
       if (widget.item == null) {
-        await CafeteriaService.instance.addMenuItem(
+        imageUploaded = await CafeteriaService.instance.addMenuItem(
           name: _name.text,
           price: price,
           category: _category.text,
           inStock: _available,
           description: _description.text,
+          imageUrl: _imageUrl.text.trim(),
           stockQuantity: quantity,
           imageBytes: _selectedImageBytes,
           imageMimeType: _selectedImageMimeType,
         );
       } else {
-        await CafeteriaService.instance.updateMenuItem(
+        imageUploaded = await CafeteriaService.instance.updateMenuItem(
           itemId: widget.item!.id,
           name: _name.text,
           category: _category.text,
@@ -84,11 +96,23 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
           price: price,
           inStock: _available,
           stockQuantity: quantity,
+          imageUrl: _imageUrl.text.trim(),
           imageBytes: _selectedImageBytes,
           imageMimeType: _selectedImageMimeType,
         );
       }
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        if (_selectedImageBytes != null && !imageUploaded) {
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Photo upload was unavailable. The selected URL or food image was saved instead.',
+              ),
+            ),
+          );
+        }
+        Navigator.pop(context);
+      }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -143,6 +167,32 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
         : null;
   }
 
+  String? _validateImageUrl(String? value) {
+    if (value == null || value.trim().isEmpty) return null;
+    final uri = Uri.tryParse(value.trim());
+    return uri == null ||
+            !const ['http', 'https'].contains(uri.scheme) ||
+            uri.host.isEmpty
+        ? 'Enter a valid image URL'
+        : null;
+  }
+
+  FoodItem _previewItem() => FoodItem.fromMap('preview', {
+    'name': _name.text.trim().isEmpty ? 'Menu item' : _name.text.trim(),
+    'category': _category.text.trim().isEmpty
+        ? 'Other'
+        : _category.text.trim(),
+    'imageUrl': _imageUrl.text.trim(),
+  });
+
+  void _selectPreset(String url) {
+    setState(() {
+      _imageUrl.text = url;
+      _selectedImageBytes = null;
+      _selectedImageMimeType = null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(widget.item == null ? 'Add Menu Item' : 'Update Menu Item'),
@@ -182,17 +232,9 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
                     borderRadius: BorderRadius.circular(10),
                     child: _selectedImageBytes != null
                         ? Image.memory(_selectedImageBytes!, fit: BoxFit.cover)
-                        : widget.item == null
-                        ? ColoredBox(
-                            color: AppTheme.background,
-                            child: Icon(
-                              FoodItem.iconFor(_name.text, _category.text),
-                              color: AppTheme.navy,
-                              size: 34,
-                            ),
-                          )
                         : FoodItemImage(
-                            item: widget.item!,
+                            item: _previewItem(),
+                            imageUrl: _imageUrl.text,
                             borderRadius: BorderRadius.zero,
                           ),
                   ),
@@ -212,6 +254,74 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
               ],
             ),
             const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Quick-pick food photos',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+            ),
+            const SizedBox(height: 7),
+            SizedBox(
+              height: 82,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: FoodItem.imagePresets.entries.map((preset) {
+                  final selected = _imageUrl.text == preset.value;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(9),
+                      onTap: _saving ? null : () => _selectPreset(preset.value),
+                      child: Container(
+                        width: 76,
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: selected ? AppTheme.amber : AppTheme.border,
+                            width: selected ? 2 : 1,
+                          ),
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: FoodItemImage(
+                                item: _previewItem(),
+                                imageUrl: preset.value,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              preset.key,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 10),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _imageUrl,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'Custom image URL (optional)',
+                hintText: 'https://...',
+              ),
+              validator: _validateImageUrl,
+              onChanged: (_) => setState(() {
+                _selectedImageBytes = null;
+                _selectedImageMimeType = null;
+              }),
+            ),
+            const SizedBox(height: 6),
             TextFormField(
               controller: _price,
               keyboardType: TextInputType.number,

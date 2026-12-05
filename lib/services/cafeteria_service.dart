@@ -214,12 +214,13 @@ class CafeteriaService {
     await batch.commit();
   }
 
-  Future<void> addMenuItem({
+  Future<bool> addMenuItem({
     required String name,
     required int price,
     required String category,
     required bool inStock,
     required String description,
+    String? imageUrl,
     int? stockQuantity,
     Uint8List? imageBytes,
     String? imageMimeType,
@@ -230,14 +231,24 @@ class CafeteriaService {
     }
     final user = currentUser!;
     final reference = _firestore.collection('menu_items').doc();
-    final imageUrl = imageBytes == null
-        ? null
-        : await _uploadMenuImage(
-            itemId: reference.id,
-            userId: user.uid,
-            bytes: imageBytes,
-            mimeType: imageMimeType,
-          );
+    var resolvedImageUrl = imageUrl?.trim();
+    var imageUploaded = false;
+    if (imageBytes != null) {
+      try {
+        resolvedImageUrl = await _uploadMenuImage(
+          itemId: reference.id,
+          userId: user.uid,
+          bytes: imageBytes,
+          mimeType: imageMimeType,
+        );
+        imageUploaded = true;
+      } on FirebaseException {
+        resolvedImageUrl = imageUrl?.trim();
+      }
+    }
+    if (resolvedImageUrl == null || resolvedImageUrl.isEmpty) {
+      resolvedImageUrl = FoodItem.defaultImageFor(name, category);
+    }
     await reference.set({
       'name': name.trim(),
       'price': price,
@@ -245,14 +256,15 @@ class CafeteriaService {
       'inStock': inStock && stockQuantity != 0,
       'stockQuantity': stockQuantity,
       'description': description.trim(),
-      'imageUrl': ?imageUrl,
+      'imageUrl': resolvedImageUrl,
       'ownerVendorId': user.uid,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
+    return imageUploaded;
   }
 
-  Future<void> updateMenuItem({
+  Future<bool> updateMenuItem({
     required String itemId,
     required String name,
     required String category,
@@ -260,6 +272,7 @@ class CafeteriaService {
     required int price,
     required bool inStock,
     required int? stockQuantity,
+    String? imageUrl,
     Uint8List? imageBytes,
     String? imageMimeType,
   }) async {
@@ -285,14 +298,24 @@ class CafeteriaService {
         ownerVendorId != user.uid) {
       throw StateError('This menu item is managed by another vendor.');
     }
-    final imageUrl = imageBytes == null
-        ? null
-        : await _uploadMenuImage(
-            itemId: itemId,
-            userId: user.uid,
-            bytes: imageBytes,
-            mimeType: imageMimeType,
-          );
+    var resolvedImageUrl = imageUrl?.trim();
+    var imageUploaded = false;
+    if (imageBytes != null) {
+      try {
+        resolvedImageUrl = await _uploadMenuImage(
+          itemId: itemId,
+          userId: user.uid,
+          bytes: imageBytes,
+          mimeType: imageMimeType,
+        );
+        imageUploaded = true;
+      } on FirebaseException {
+        resolvedImageUrl = imageUrl?.trim();
+      }
+    }
+    if (resolvedImageUrl == null || resolvedImageUrl.isEmpty) {
+      resolvedImageUrl = FoodItem.defaultImageFor(name, category);
+    }
     await reference.update({
       'name': name.trim(),
       'category': category.trim(),
@@ -300,10 +323,11 @@ class CafeteriaService {
       'price': price,
       'inStock': inStock && (stockQuantity == null || stockQuantity > 0),
       'stockQuantity': stockQuantity,
-      'imageUrl': ?imageUrl,
+      'imageUrl': resolvedImageUrl,
       if (role == 'vendor' && ownerVendorId == null) 'ownerVendorId': user.uid,
       'updatedAt': FieldValue.serverTimestamp(),
     });
+    return imageUploaded;
   }
 
   Future<String> _uploadMenuImage({
@@ -383,6 +407,73 @@ class CafeteriaService {
       'settings.$key': value,
       'updatedAt': FieldValue.serverTimestamp(),
     });
+  }
+
+  Stream<List<Map<String, dynamic>>> get currentUserNotifications {
+    final user = currentUser;
+    if (user == null) {
+      return Stream.error(
+        StateError('Please sign in to view your notifications.'),
+      );
+    }
+    return _firestore
+        .collection('notifications')
+        .where('userId', isEqualTo: user.uid)
+        .snapshots()
+        .map(
+          (snapshot) => snapshot.docs
+              .map((document) => {'id': document.id, ...document.data()})
+              .toList(),
+        );
+  }
+
+  Future<void> markNotificationRead(String notificationId) async {
+    final user = currentUser;
+    if (user == null) {
+      throw StateError('Please sign in to update notifications.');
+    }
+    await _firestore.collection('notifications').doc(notificationId).update({
+      'isRead': true,
+      'readAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> markGeneratedNotificationsRead(List<String> notificationIds) async {
+    final user = currentUser;
+    if (user == null) {
+      throw StateError('Please sign in to update notifications.');
+    }
+    if (notificationIds.isEmpty) return;
+    await _firestore.collection('users').doc(user.uid).update({
+      'readNotificationIds': FieldValue.arrayUnion(notificationIds),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> markAllNotificationsRead({
+    required List<String> firestoreIds,
+    required List<String> generatedIds,
+  }) async {
+    final user = currentUser;
+    if (user == null) {
+      throw StateError('Please sign in to update notifications.');
+    }
+    final batch = _firestore.batch();
+    for (final id in firestoreIds) {
+      batch.update(_firestore.collection('notifications').doc(id), {
+        'isRead': true,
+        'readAt': FieldValue.serverTimestamp(),
+      });
+    }
+    if (generatedIds.isNotEmpty) {
+      batch.update(_firestore.collection('users').doc(user.uid), {
+        'readNotificationIds': FieldValue.arrayUnion(generatedIds),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
+    if (firestoreIds.isNotEmpty || generatedIds.isNotEmpty) {
+      await batch.commit();
+    }
   }
 
   Future<void> setOfflineMode(bool enabled) async {

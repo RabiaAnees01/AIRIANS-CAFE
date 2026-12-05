@@ -8,6 +8,7 @@ class FoodItem {
     required this.category,
     required this.icon,
     this.imageUrl,
+    this.imageAsset,
     this.inStock = true,
     this.description = '',
     this.stockQuantity,
@@ -20,6 +21,7 @@ class FoodItem {
   final String category;
   final IconData icon;
   final String? imageUrl;
+  final String? imageAsset;
   final bool inStock;
   final String description;
   final int? stockQuantity;
@@ -41,7 +43,10 @@ class FoodItem {
       icon: iconFor(name, category),
       imageUrl: (data['imageUrl'] as String?)?.trim().isNotEmpty == true
           ? (data['imageUrl'] as String).trim()
-          : defaultImageFor(name, category),
+          : null,
+      imageAsset: (data['imageAsset'] as String?)?.trim().isNotEmpty == true
+          ? (data['imageAsset'] as String).trim()
+          : null,
       inStock: data['inStock'] as bool? ?? false,
       description: data['description'] as String? ?? '',
       stockQuantity: (data['stockQuantity'] as num?)?.toInt(),
@@ -66,8 +71,12 @@ class FoodItem {
     if (normalized.contains('burger')) {
       return 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=800&auto=format&fit=crop&q=80';
     }
-    if (normalized.contains('biryani') || normalized.contains('rice')) {
-      return 'https://images.unsplash.com/photo-1563379091339-03246963d51a?w=800&auto=format&fit=crop&q=80';
+    if (normalized.contains('biryani') ||
+        normalized.contains('rice') ||
+        normalized.contains('karahi') ||
+        normalized.contains('daal') ||
+        normalized.contains('curry')) {
+      return 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=800&auto=format&fit=crop&q=80';
     }
     if (normalized.contains('drink') ||
         normalized.contains('juice') ||
@@ -77,17 +86,70 @@ class FoodItem {
     if (normalized.contains('fries')) {
       return 'https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=800&auto=format&fit=crop&q=80';
     }
-    if (normalized.contains('samosa')) {
+    if (normalized.contains('samosa') ||
+        normalized.contains('pakora') ||
+        normalized.contains('snack')) {
       return 'https://images.unsplash.com/photo-1601050690597-df0568f70950?w=800&auto=format&fit=crop&q=80';
     }
     if (normalized.contains('sandwich')) {
-      return 'https://images.unsplash.com/photo-1553909489-cd47e0ef937f?w=800&auto=format&fit=crop&q=80';
+      return 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=800&auto=format&fit=crop&q=80';
     }
     if (normalized.contains('tea') || normalized.contains('chai')) {
       return 'https://images.unsplash.com/photo-1571934811356-5cc061b6821f?w=800&auto=format&fit=crop&q=80';
     }
+    if (normalized.contains('desi')) {
+      return 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=800&auto=format&fit=crop&q=80';
+    }
+    if (normalized.contains('fast food')) {
+      return 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=800&auto=format&fit=crop&q=80';
+    }
+    if (normalized.contains('snack')) {
+      return 'https://images.unsplash.com/photo-1601050690597-df0568f70950?w=800&auto=format&fit=crop&q=80';
+    }
     return 'https://images.unsplash.com/photo-1547592180-85f173990554?w=800&auto=format&fit=crop&q=80';
   }
+
+  static String fallbackAssetFor(String name, String category) {
+    final normalized = '$name $category'.toLowerCase();
+    if (normalized.contains('drink') ||
+        normalized.contains('juice') ||
+        normalized.contains('lassi') ||
+        normalized.contains('tea') ||
+        normalized.contains('chai')) {
+      return 'assets/images/drinks-fallback.jpg';
+    }
+    if (normalized.contains('samosa') ||
+        normalized.contains('pakora') ||
+        normalized.contains('snack') ||
+        normalized.contains('fries')) {
+      return 'assets/images/snacks-fallback.jpg';
+    }
+    if (normalized.contains('desi') ||
+        normalized.contains('biryani') ||
+        normalized.contains('rice') ||
+        normalized.contains('karahi') ||
+        normalized.contains('daal') ||
+        normalized.contains('curry')) {
+      return 'assets/images/desi-fallback.jpg';
+    }
+    if (normalized.contains('fast food') ||
+        normalized.contains('burger') ||
+        normalized.contains('pizza') ||
+        normalized.contains('sandwich') ||
+        normalized.contains('roll')) {
+      return 'assets/images/fast-food-fallback.jpg';
+    }
+    return 'assets/images/food-fallback.jpg';
+  }
+
+  static const Map<String, String> imagePresets = {
+    'Biryani': 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=800&auto=format&fit=crop&q=80',
+    'Burger': 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=800&auto=format&fit=crop&q=80',
+    'Pizza': 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=800&auto=format&fit=crop&q=80',
+    'Drinks': 'https://images.unsplash.com/photo-1544145945-f90425340c7e?w=800&auto=format&fit=crop&q=80',
+    'Samosa': 'https://images.unsplash.com/photo-1601050690597-df0568f70950?w=800&auto=format&fit=crop&q=80',
+    'Tea': 'https://images.unsplash.com/photo-1571934811356-5cc061b6821f?w=800&auto=format&fit=crop&q=80',
+  };
 
   static const pizza = FoodItem(
     id: 'pizza',
@@ -111,7 +173,7 @@ class FoodItem {
     price: 350,
     category: 'Desi',
     icon: Icons.rice_bowl_outlined,
-    imageUrl: 'https://images.unsplash.com/photo-1563379091339-03246963d51a?w=800&auto=format&fit=crop&q=80',
+    imageUrl: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=800&auto=format&fit=crop&q=80',
   );
   static const drink = FoodItem(
     id: 'cold_drink',
@@ -150,7 +212,7 @@ class FoodItem {
     price: 220,
     category: 'Fast Food',
     icon: Icons.lunch_dining_outlined,
-    imageUrl: 'https://images.unsplash.com/photo-1553909489-cd47e0ef937f?w=800&auto=format&fit=crop&q=80',
+    imageUrl: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=800&auto=format&fit=crop&q=80',
   );
   static const chickenKarahi = FoodItem(
     id: 'chicken_karahi',
