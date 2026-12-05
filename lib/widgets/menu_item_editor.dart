@@ -179,9 +179,7 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
 
   FoodItem _previewItem() => FoodItem.fromMap('preview', {
     'name': _name.text.trim().isEmpty ? 'Menu item' : _name.text.trim(),
-    'category': _category.text.trim().isEmpty
-        ? 'Other'
-        : _category.text.trim(),
+    'category': _category.text.trim().isEmpty ? 'Other' : _category.text.trim(),
     'imageUrl': _imageUrl.text.trim(),
   });
 
@@ -194,176 +192,223 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.item == null ? 'Add Menu Item' : 'Update Menu Item'),
-    content: SingleChildScrollView(
-      child: Form(
-        key: _formKey,
+  Widget build(BuildContext context) => Dialog(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 560),
+      child: SizedBox(
+        width: MediaQuery.sizeOf(context).width - 48,
+        height: MediaQuery.sizeOf(context).height * 0.85,
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           children: [
-            TextFormField(
-              controller: _name,
-              decoration: const InputDecoration(labelText: 'Item name'),
-              validator: (value) => _required(value, 'an item name'),
-            ),
-            const SizedBox(height: 10),
-            TextFormField(
-              controller: _category,
-              decoration: const InputDecoration(labelText: 'Category'),
-              validator: (value) => _required(value, 'a category'),
-            ),
-            const SizedBox(height: 10),
-            TextFormField(
-              controller: _description,
-              minLines: 1,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Description (optional)',
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 22, 24, 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  widget.item == null ? 'Add Menu Item' : 'Update Menu Item',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
               ),
             ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                SizedBox(
-                  width: 96,
-                  height: 82,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: _selectedImageBytes != null
-                        ? Image.memory(_selectedImageBytes!, fit: BoxFit.cover)
-                        : FoodItemImage(
-                            item: _previewItem(),
-                            imageUrl: _imageUrl.text,
-                            borderRadius: BorderRadius.zero,
-                          ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _saving ? null : _pickImage,
-                    icon: const Icon(Icons.photo_library_outlined),
-                    label: Text(
-                      _selectedImageBytes == null
-                          ? 'Choose food photo'
-                          : 'Change photo',
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Quick-pick food photos',
-                style: Theme.of(context).textTheme.labelLarge,
-              ),
-            ),
-            const SizedBox(height: 7),
-            SizedBox(
-              height: 82,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: FoodItem.imagePresets.entries.map((preset) {
-                  final selected = _imageUrl.text == preset.value;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(9),
-                      onTap: _saving ? null : () => _selectPreset(preset.value),
-                      child: Container(
-                        width: 76,
-                        padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: selected ? AppTheme.amber : AppTheme.border,
-                            width: selected ? 2 : 1,
-                          ),
-                          borderRadius: BorderRadius.circular(9),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextFormField(
+                        controller: _name,
+                        decoration: const InputDecoration(
+                          labelText: 'Item name',
                         ),
-                        child: Column(
-                          children: [
-                            Expanded(
-                              child: FoodItemImage(
-                                item: _previewItem(),
-                                imageUrl: preset.value,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              preset.key,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 10),
-                            ),
-                          ],
+                        validator: (value) => _required(value, 'an item name'),
+                      ),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        controller: _category,
+                        decoration: const InputDecoration(
+                          labelText: 'Category',
+                        ),
+                        validator: (value) => _required(value, 'a category'),
+                      ),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        controller: _description,
+                        minLines: 1,
+                        maxLines: 3,
+                        decoration: const InputDecoration(
+                          labelText: 'Description (optional)',
                         ),
                       ),
-                    ),
-                  );
-                }).toList(),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          SizedBox(
+                            width: 96,
+                            height: 82,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: _selectedImageBytes != null
+                                  ? Image.memory(
+                                      _selectedImageBytes!,
+                                      fit: BoxFit.cover,
+                                    )
+                                  : FoodItemImage(
+                                      item: _previewItem(),
+                                      imageUrl: _imageUrl.text,
+                                      borderRadius: BorderRadius.zero,
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _saving ? null : _pickImage,
+                              icon: const Icon(Icons.photo_library_outlined),
+                              label: Text(
+                                _selectedImageBytes == null
+                                    ? 'Choose food photo'
+                                    : 'Change photo',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Quick-pick food photos',
+                          style: Theme.of(context).textTheme.labelLarge,
+                        ),
+                      ),
+                      const SizedBox(height: 7),
+                      SizedBox(
+                        height: 82,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: FoodItem.imagePresets.entries.map((preset) {
+                            final selected = _imageUrl.text == preset.value;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(9),
+                                onTap: _saving
+                                    ? null
+                                    : () => _selectPreset(preset.value),
+                                child: Container(
+                                  width: 76,
+                                  padding: const EdgeInsets.all(3),
+                                  decoration: BoxDecoration(
+                                    border: Border.all(
+                                      color: selected
+                                          ? AppTheme.amber
+                                          : AppTheme.border,
+                                      width: selected ? 2 : 1,
+                                    ),
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Expanded(
+                                        child: FoodItemImage(
+                                          item: _previewItem(),
+                                          imageUrl: preset.value,
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        preset.key,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 10),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        controller: _imageUrl,
+                        keyboardType: TextInputType.url,
+                        decoration: const InputDecoration(
+                          labelText: 'Custom image URL (optional)',
+                          hintText: 'https://...',
+                        ),
+                        validator: _validateImageUrl,
+                        onChanged: (_) => setState(() {
+                          _selectedImageBytes = null;
+                          _selectedImageMimeType = null;
+                        }),
+                      ),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: _price,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Price (Rs.)',
+                        ),
+                        validator: (value) => _validateNumber(value, 'a price'),
+                      ),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        controller: _quantity,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Stock quantity (optional)',
+                        ),
+                        validator: (value) =>
+                            value == null || value.trim().isEmpty
+                            ? null
+                            : _validateNumber(value, 'a stock quantity'),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Available for ordering'),
+                        value: _available,
+                        onChanged: (value) =>
+                            setState(() => _available = value),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-            const SizedBox(height: 10),
-            TextFormField(
-              controller: _imageUrl,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'Custom image URL (optional)',
-                hintText: 'https://...',
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: _saving ? null : () => Navigator.pop(context),
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton(
+                    onPressed: _saving ? null : _save,
+                    child: _saving
+                        ? const SizedBox(
+                            height: 18,
+                            width: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Save'),
+                  ),
+                ],
               ),
-              validator: _validateImageUrl,
-              onChanged: (_) => setState(() {
-                _selectedImageBytes = null;
-                _selectedImageMimeType = null;
-              }),
-            ),
-            const SizedBox(height: 6),
-            TextFormField(
-              controller: _price,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Price (Rs.)'),
-              validator: (value) => _validateNumber(value, 'a price'),
-            ),
-            const SizedBox(height: 10),
-            TextFormField(
-              controller: _quantity,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Stock quantity (optional)',
-              ),
-              validator: (value) => value == null || value.trim().isEmpty
-                  ? null
-                  : _validateNumber(value, 'a stock quantity'),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Available for ordering'),
-              value: _available,
-              onChanged: (value) => setState(() => _available = value),
             ),
           ],
         ),
       ),
     ),
-    actions: [
-      TextButton(
-        onPressed: _saving ? null : () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      ElevatedButton(
-        onPressed: _saving ? null : _save,
-        child: _saving
-            ? const SizedBox(
-                height: 18,
-                width: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Text('Save'),
-      ),
-    ],
   );
 }
