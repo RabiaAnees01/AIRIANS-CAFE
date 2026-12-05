@@ -81,7 +81,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           SizedBox(height: 14),
                           Text(
-                            'AUMC Cafeteria',
+                            'AIRIANS CAFE',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 24,

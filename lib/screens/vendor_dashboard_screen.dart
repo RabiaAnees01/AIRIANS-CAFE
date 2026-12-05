@@ -69,6 +69,10 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
     }
   }
 
+  Future<void> _addMenuItem() async {
+    await showMenuItemEditor(context);
+  }
+
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
@@ -135,8 +139,8 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
         title: const Text('Vendor Dashboard'),
         actions: [
           IconButton(
-            tooltip: 'Add menu item',
-            onPressed: () => showMenuItemEditor(context),
+            tooltip: 'Add product',
+            onPressed: _addMenuItem,
             icon: const Icon(Icons.add_circle_outline),
           ),
           Container(

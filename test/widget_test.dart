@@ -8,7 +8,7 @@ void main() {
   ) async {
     await tester.pumpWidget(const AumcCafeteriaApp());
 
-    expect(find.text('AUMC Cafeteria'), findsOneWidget);
+    expect(find.text('AIRIANS CAFE'), findsOneWidget);
     expect(find.text('Air University Multan Campus'), findsOneWidget);
     expect(find.text('Login'), findsOneWidget);
   });

@@ -33,7 +33,7 @@ class AumcCafeteriaApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'AUMC Cafeteria',
+      title: 'AIRIANS CAFE',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       home: initializationError == null
