@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "321811806496",
+    "project_id": "airianscafe-f16cd",
+    "storage_bucket": "airianscafe-f16cd.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:321811806496:android:65609350b2cea84711ff45",
+        "android_client_info": {
+          "package_name": "com.aumc.aumc_cafeteria"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDmj3MYdDrDLqOWIN9gxbRmWF4ZO7F-wu8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
