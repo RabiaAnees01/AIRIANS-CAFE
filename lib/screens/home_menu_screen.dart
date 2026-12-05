@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models/food_item.dart';
@@ -5,6 +7,7 @@ import '../services/cafeteria_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../widgets/custom_drawer.dart';
+import '../widgets/food_item_image.dart';
 
 class HomeMenuScreen extends StatefulWidget {
   const HomeMenuScreen({super.key});
@@ -16,33 +19,37 @@ class HomeMenuScreen extends StatefulWidget {
 class _HomeMenuScreenState extends State<HomeMenuScreen> {
   final _search = TextEditingController();
   String _category = 'All';
-  late final Future<Map<String, dynamic>> _profile;
   final Set<String> _favoriteItemIds = {};
+  late final StreamSubscription<Map<String, dynamic>> _favoriteSubscription;
 
   @override
   void initState() {
     super.initState();
-    _profile = CafeteriaService.instance.getCurrentUserProfile();
+    _favoriteSubscription = CafeteriaService.instance
+        .watchCurrentUserProfile()
+        .listen(
+          (profile) {
+            final ids = profile['favoriteItemIds'];
+            if (!mounted || ids is! List) return;
+            setState(() {
+              _favoriteItemIds
+                ..clear()
+                ..addAll(ids.whereType<String>());
+            });
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Unable to load favorites: '
+                  '${CafeteriaService.friendlyError(error)}',
+                ),
+              ),
+            );
+          },
+        );
     _seedMenu();
-    _loadFavorites();
-  }
-
-  Future<void> _loadFavorites() async {
-    try {
-      final profile = await _profile;
-      final ids = profile['favoriteItemIds'];
-      if (!mounted || ids is! List) return;
-      setState(() {
-        _favoriteItemIds
-          ..clear()
-          ..addAll(ids.whereType<String>());
-      });
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Unable to load favorites: $error')),
-      );
-    }
   }
 
   Future<void> _toggleFavorite(FoodItem item) async {
@@ -60,7 +67,12 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Unable to update favorite: $error')),
+        SnackBar(
+          content: Text(
+            'Unable to update favorite: '
+            '${CafeteriaService.friendlyError(error)}',
+          ),
+        ),
       );
     }
   }
@@ -71,7 +83,12 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Unable to load the menu: $error')),
+        SnackBar(
+          content: Text(
+            'Unable to load the menu: '
+            '${CafeteriaService.friendlyError(error)}',
+          ),
+        ),
       );
     }
   }
@@ -79,6 +96,7 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
   @override
   void dispose() {
     _search.dispose();
+    unawaited(_favoriteSubscription.cancel());
     super.dispose();
   }
 
@@ -112,6 +130,13 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                         ),
                       ),
                       const Spacer(),
+                      IconButton(
+                        tooltip: 'Notifications',
+                        color: Colors.white,
+                        onPressed: () =>
+                            Navigator.pushNamed(context, '/notifications'),
+                        icon: const Icon(Icons.notifications_none_outlined),
+                      ),
                     ],
                   ),
                   FutureBuilder<String>(
@@ -165,7 +190,10 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
                     return Center(
-                      child: Text('Unable to load menu: ${snapshot.error}'),
+                      child: Text(
+                        'Unable to load menu: '
+                        '${CafeteriaService.friendlyError(snapshot.error!)}',
+                      ),
                     );
                   }
                   if (!snapshot.hasData) {
@@ -229,7 +257,7 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                                     crossAxisCount: columns,
                                     crossAxisSpacing: 12,
                                     mainAxisSpacing: 12,
-                                    childAspectRatio: 0.78,
+                                    childAspectRatio: 0.7,
                                   ),
                               itemBuilder: (context, index) => _FoodCard(
                                 item: visibleItems[index],
@@ -279,13 +307,9 @@ class _FoodCard extends StatelessWidget {
             Expanded(
               child: Stack(
                 children: [
-                  Container(
+                  SizedBox(
                     width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: AppTheme.background,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(item.icon, color: AppTheme.navy, size: 48),
+                    child: FoodItemImage(item: item),
                   ),
                   Positioned(
                     right: 0,
@@ -350,10 +374,14 @@ class _FoodCard extends StatelessWidget {
                   height: 34,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.amber,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor: AppTheme.border,
+                      disabledForegroundColor: AppTheme.muted,
                       minimumSize: Size.zero,
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       textStyle: const TextStyle(
-                        fontSize: 12,
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -364,7 +392,11 @@ class _FoodCard extends StatelessWidget {
                             arguments: item,
                           )
                         : null,
-                    child: const Text('+ Add'),
+                    child: Text(
+                      item.isOrderable
+                          ? '+ Add'
+                          : 'Unavailable',
+                    ),
                   ),
                 ),
               ],

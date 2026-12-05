@@ -4,6 +4,19 @@ import '../models/order_model.dart';
 import '../services/cafeteria_service.dart';
 import '../theme/app_theme.dart';
 
+Widget _backButton(BuildContext context, {String fallbackRoute = '/home'}) =>
+    IconButton(
+      tooltip: 'Back',
+      onPressed: () {
+        if (Navigator.canPop(context)) {
+          Navigator.pop(context);
+        } else {
+          Navigator.pushReplacementNamed(context, fallbackRoute);
+        }
+      },
+      icon: const Icon(Icons.arrow_back),
+    );
+
 class TrackOrderScreen extends StatelessWidget {
   const TrackOrderScreen({super.key});
 
@@ -13,15 +26,24 @@ class TrackOrderScreen extends StatelessWidget {
     builder: (context, roleSnapshot) {
       if (roleSnapshot.hasError) {
         return Scaffold(
-          appBar: AppBar(title: const Text('Track Order')),
+          appBar: AppBar(
+            leading: _backButton(context),
+            title: const Text('Track Order'),
+          ),
           body: Center(
-            child: Text('Unable to verify your role: ${roleSnapshot.error}'),
+            child: Text(
+              'Unable to verify your role: '
+              '${CafeteriaService.friendlyError(roleSnapshot.error!)}',
+            ),
           ),
         );
       }
       if (!roleSnapshot.hasData) {
         return Scaffold(
-          appBar: AppBar(title: const Text('Track Order')),
+          appBar: AppBar(
+            leading: _backButton(context),
+            title: const Text('Track Order'),
+          ),
           body: const Center(child: CircularProgressIndicator()),
         );
       }
@@ -29,7 +51,10 @@ class TrackOrderScreen extends StatelessWidget {
       if (role == 'vendor') return const _VendorOrdersScreen();
       if (role != 'student') {
         return Scaffold(
-          appBar: AppBar(title: const Text('Track Order')),
+          appBar: AppBar(
+            leading: _backButton(context),
+            title: const Text('Track Order'),
+          ),
           body: const Center(
             child: Text('Order tracking is available to student accounts.'),
           ),
@@ -57,7 +82,9 @@ class _StudentOrdersScreen extends StatelessWidget {
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return _MessageScreen(
-              message: 'Unable to track order: ${snapshot.error}',
+              message:
+                  'Unable to track order: '
+                  '${CafeteriaService.friendlyError(snapshot.error!)}',
             );
           }
           if (!snapshot.hasData) {
@@ -74,7 +101,10 @@ class _StudentOrdersScreen extends StatelessWidget {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('My Orders')),
+      appBar: AppBar(
+        leading: _backButton(context),
+        title: const Text('My Orders'),
+      ),
       body: StreamBuilder<List<OrderModel>>(
         stream: service.getOrdersForUser(user.uid),
         builder: (context, snapshot) {
@@ -82,7 +112,10 @@ class _StudentOrdersScreen extends StatelessWidget {
             return Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text('Unable to load your orders: ${snapshot.error}'),
+                child: Text(
+                  'Unable to load your orders: '
+                  '${CafeteriaService.friendlyError(snapshot.error!)}',
+                ),
               ),
             );
           }
@@ -129,7 +162,12 @@ class _VendorOrdersScreen extends StatelessWidget {
     } catch (error) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Unable to update order: $error')),
+          SnackBar(
+            content: Text(
+              'Unable to update order: '
+              '${CafeteriaService.friendlyError(error)}',
+            ),
+          ),
         );
       }
     }
@@ -139,7 +177,10 @@ class _VendorOrdersScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final uid = CafeteriaService.instance.currentUser?.uid;
     return Scaffold(
-      appBar: AppBar(title: const Text('Incoming Orders')),
+      appBar: AppBar(
+        leading: _backButton(context, fallbackRoute: '/vendor'),
+        title: const Text('Incoming Orders'),
+      ),
       body: StreamBuilder<List<OrderModel>>(
         stream: CafeteriaService.instance.allOrders,
         builder: (context, snapshot) {
@@ -148,7 +189,8 @@ class _VendorOrdersScreen extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Text(
-                  'Unable to load incoming orders: ${snapshot.error}',
+                  'Unable to load incoming orders: '
+                  '${CafeteriaService.friendlyError(snapshot.error!)}',
                 ),
               ),
             );
@@ -209,7 +251,10 @@ class _OrderDetailsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final step = _steps.indexOf(order.status).clamp(0, _steps.length - 1);
     return Scaffold(
-      appBar: AppBar(title: const Text('Track Order')),
+      appBar: AppBar(
+        leading: _backButton(context),
+        title: const Text('Track Order'),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -307,8 +352,8 @@ class _LoadingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Orders')),
-    body: Center(child: CircularProgressIndicator()),
+    appBar: AppBar(leading: _backButton(context), title: const Text('Orders')),
+    body: const Center(child: CircularProgressIndicator()),
   );
 }
 
@@ -319,7 +364,7 @@ class _MessageScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Orders')),
+    appBar: AppBar(leading: _backButton(context), title: const Text('Orders')),
     body: Center(
       child: Padding(
         padding: const EdgeInsets.all(24),

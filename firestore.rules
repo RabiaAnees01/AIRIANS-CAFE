@@ -1,0 +1,107 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function ownProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return signedIn() && ownProfile().data.role == 'admin';
+    }
+
+    function isVendor() {
+      return signedIn() && ownProfile().data.role == 'vendor';
+    }
+
+    function isStudent() {
+      return signedIn() && ownProfile().data.role == 'student';
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+
+      // Self-service sign-up is limited to students. Assign staff/vendor roles
+      // using a trusted Firebase Admin SDK workflow, never a client write.
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == 'student';
+      allow update: if isAdmin() || (
+        signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['settings', 'favoriteItemIds', 'updatedAt'])
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /menu_items/{itemId} {
+      allow read: if signedIn();
+      allow create: if isAdmin() || (
+        isVendor()
+        && request.resource.data.ownerVendorId == request.auth.uid
+      );
+      allow update: if isAdmin() || (
+        isVendor()
+        && (
+          resource.data.get('ownerVendorId', '') == request.auth.uid
+          || !resource.data.keys().hasAny(['ownerVendorId'])
+        )
+        && request.resource.data.ownerVendorId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name',
+          'category',
+          'description',
+          'price',
+          'inStock',
+          'stockQuantity',
+          'imageUrl',
+          'ownerVendorId',
+          'updatedAt'
+        ])
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /orders/{orderId} {
+      allow read: if isAdmin() || (
+        signedIn()
+        && (
+          resource.data.userId == request.auth.uid
+          || (isVendor() && resource.data.vendorId == request.auth.uid)
+        )
+      );
+      allow create: if isStudent()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.vendorId
+          == get(/databases/$(database)/documents/menu_items/$(request.resource.data.itemId)).data.ownerVendorId
+        && request.resource.data.status == 'Received';
+      allow update: if isAdmin() || (
+        isVendor()
+        && resource.data.vendorId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'updatedAt'])
+        && request.resource.data.status in ['Received', 'Preparing', 'Ready']
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /admin_alerts/{alertId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /alerts/{alertId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /vendor_notes/{noteId} {
+      allow read, write: if isAdmin();
+    }
+  }
+}

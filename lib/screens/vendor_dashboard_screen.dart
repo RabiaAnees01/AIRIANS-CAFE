@@ -6,6 +6,7 @@ import '../services/cafeteria_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../widgets/menu_item_editor.dart';
+import '../widgets/food_item_image.dart';
 
 class VendorDashboardScreen extends StatefulWidget {
   const VendorDashboardScreen({super.key});
@@ -32,7 +33,10 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
       await _service.seedMenuIfEmpty();
     } catch (error) {
       if (!mounted) return;
-      _showMessage('Unable to load menu stock: $error');
+      _showMessage(
+        'Unable to load menu stock: '
+        '${CafeteriaService.friendlyError(error)}',
+      );
     }
   }
 
@@ -41,7 +45,11 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
       await _service.updateOrderStatus(order.id, status);
       if (mounted) _showMessage('Order #${order.number} marked $status.');
     } catch (error) {
-      if (mounted) _showMessage('Unable to update order: $error');
+      if (mounted) {
+        _showMessage(
+          'Unable to update order: ${CafeteriaService.friendlyError(error)}',
+        );
+      }
     }
   }
 
@@ -50,7 +58,12 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
     try {
       await _service.setStock(item.id, inStock);
     } catch (error) {
-      if (mounted) _showMessage('Unable to update ${item.name}: $error');
+      if (mounted) {
+        _showMessage(
+          'Unable to update ${item.name}: '
+          '${CafeteriaService.friendlyError(error)}',
+        );
+      }
     } finally {
       if (mounted) setState(() => _updatingStock.remove(item.id));
     }
@@ -68,20 +81,33 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
       builder: (context, roleSnapshot) {
         if (roleSnapshot.hasError) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Vendor Dashboard')),
+            appBar: AppBar(
+              leading: _dashboardBackButton(context),
+              title: const Text('Vendor Dashboard'),
+            ),
             body: Center(
-              child: Text('Unable to verify your role: ${roleSnapshot.error}'),
+              child: Text(
+                'Unable to verify your role: '
+                '${CafeteriaService.friendlyError(roleSnapshot.error!)}',
+              ),
             ),
           );
         }
         if (!roleSnapshot.hasData) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+          return Scaffold(
+            appBar: AppBar(
+              leading: _dashboardBackButton(context),
+              title: const Text('Vendor Dashboard'),
+            ),
+            body: const Center(child: CircularProgressIndicator()),
           );
         }
         if (roleSnapshot.data != 'vendor') {
           return Scaffold(
-            appBar: AppBar(title: const Text('Vendor Dashboard')),
+            appBar: AppBar(
+              leading: _dashboardBackButton(context),
+              title: const Text('Vendor Dashboard'),
+            ),
             body: const Center(
               child: Text('This dashboard is available to vendors only.'),
             ),
@@ -95,6 +121,17 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
   Widget _buildDashboard(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Back',
+          onPressed: () {
+            if (Navigator.canPop(context)) {
+              Navigator.pop(context);
+            } else {
+              Navigator.pushReplacementNamed(context, '/profile');
+            }
+          },
+          icon: const Icon(Icons.arrow_back),
+        ),
         title: const Text('Vendor Dashboard'),
         actions: [
           IconButton(
@@ -139,7 +176,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
                   return _StreamError(
-                    message: 'Unable to load orders: ${snapshot.error}',
+                    message:
+                        'Unable to load orders: '
+                        '${CafeteriaService.friendlyError(snapshot.error!)}',
                   );
                 }
                 if (!snapshot.hasData) {
@@ -237,7 +276,9 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
                   return _StreamError(
-                    message: 'Unable to load stock: ${snapshot.error}',
+                    message:
+                        'Unable to load stock: '
+                        '${CafeteriaService.friendlyError(snapshot.error!)}',
                   );
                 }
                 if (!snapshot.hasData) {
@@ -245,9 +286,11 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                 }
                 final uid = _service.currentUser?.uid;
                 final items = snapshot.data!
-                    .where((item) =>
-                        item.ownerVendorId == null ||
-                        item.ownerVendorId == uid)
+                    .where(
+                      (item) =>
+                          item.ownerVendorId == null ||
+                          item.ownerVendorId == uid,
+                    )
                     .toList();
                 if (items.isEmpty) {
                   return const _EmptySection(message: 'No menu items found.');
@@ -257,7 +300,20 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                     children: items.map((item) {
                       final isUpdating = _updatingStock.contains(item.id);
                       return SwitchListTile(
-                        title: Text(item.name),
+                        title: Row(
+                          children: [
+                            SizedBox(
+                              width: 42,
+                              height: 42,
+                              child: FoodItemImage(
+                                item: item,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(child: Text(item.name)),
+                          ],
+                        ),
                         subtitle: Text(
                           'Rs. ${item.price} • ${item.inStock ? 'In Stock' : 'Out of Stock'}${item.stockQuantity == null ? '' : ' • ${item.stockQuantity} left'}',
                         ),
@@ -293,6 +349,18 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
     );
   }
 }
+
+Widget _dashboardBackButton(BuildContext context) => IconButton(
+  tooltip: 'Back',
+  onPressed: () {
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    } else {
+      Navigator.pushReplacementNamed(context, '/profile');
+    }
+  },
+  icon: const Icon(Icons.arrow_back),
+);
 
 class _EmptySection extends StatelessWidget {
   const _EmptySection({required this.message});

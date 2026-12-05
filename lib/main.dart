@@ -7,6 +7,7 @@ import 'screens/customize_order_screen.dart';
 import 'screens/favorites_screen.dart';
 import 'screens/home_menu_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/notifications_screen.dart';
 import 'screens/profile_favorites_screen.dart';
 import 'screens/signup_screen.dart';
 import 'screens/track_order_screen.dart';
@@ -77,6 +78,11 @@ class AumcCafeteriaApp extends StatelessWidget {
           case '/favorites':
             return MaterialPageRoute<void>(
               builder: (_) => const FavoritesScreen(),
+              settings: settings,
+            );
+          case '/notifications':
+            return MaterialPageRoute<void>(
+              builder: (_) => const NotificationsScreen(),
               settings: settings,
             );
           case '/vendor':

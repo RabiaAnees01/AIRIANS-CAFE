@@ -4,6 +4,7 @@ import '../models/food_item.dart';
 import '../models/order_model.dart';
 import '../services/cafeteria_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/food_item_image.dart';
 import '../widgets/bottom_nav_bar.dart';
 
 class ProfileFavoritesScreen extends StatefulWidget {
@@ -20,13 +21,15 @@ class _ProfileFavoritesScreenState extends State<ProfileFavoritesScreen> {
 
   Future<void> _openSettings() async {
     try {
-      final profile = await _profile;
+      final profile = await _service.getCurrentUserProfile();
       if (!mounted) return;
       final settings = profile['settings'] is Map
           ? Map<String, dynamic>.from(profile['settings'] as Map)
           : <String, dynamic>{};
       var orderUpdates = settings['orderUpdates'] as bool? ?? true;
       var offlineMode = settings['offlineMode'] as bool? ?? false;
+      var savingOrderUpdates = false;
+      var savingOfflineMode = false;
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
@@ -41,15 +44,36 @@ class _ProfileFavoritesScreenState extends State<ProfileFavoritesScreen> {
                   subtitle: const Text('Save whether you want order updates'),
                   value: orderUpdates,
                   onChanged: (value) async {
+                    if (savingOrderUpdates) return;
+                    setDialogState(() {
+                      orderUpdates = value;
+                      savingOrderUpdates = true;
+                    });
                     try {
                       await _service.saveProfileSetting('orderUpdates', value);
-                      setDialogState(() => orderUpdates = value);
                     } catch (error) {
                       if (dialogContext.mounted) {
-                        _showMessage('Unable to save setting: $error');
+                        setDialogState(() => orderUpdates = !value);
+                      }
+                      if (dialogContext.mounted) {
+                        _showMessage(
+                          'Unable to save setting: '
+                          '${CafeteriaService.friendlyError(error)}',
+                        );
+                      }
+                    } finally {
+                      if (dialogContext.mounted) {
+                        setDialogState(() => savingOrderUpdates = false);
                       }
                     }
                   },
+                  secondary: savingOrderUpdates
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : null,
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -59,15 +83,36 @@ class _ProfileFavoritesScreenState extends State<ProfileFavoritesScreen> {
                   ),
                   value: offlineMode,
                   onChanged: (value) async {
+                    if (savingOfflineMode) return;
+                    setDialogState(() {
+                      offlineMode = value;
+                      savingOfflineMode = true;
+                    });
                     try {
                       await _service.setOfflineMode(value);
-                      setDialogState(() => offlineMode = value);
                     } catch (error) {
                       if (dialogContext.mounted) {
-                        _showMessage('Unable to save setting: $error');
+                        setDialogState(() => offlineMode = !value);
+                      }
+                      if (dialogContext.mounted) {
+                        _showMessage(
+                          'Unable to save setting: '
+                          '${CafeteriaService.friendlyError(error)}',
+                        );
+                      }
+                    } finally {
+                      if (dialogContext.mounted) {
+                        setDialogState(() => savingOfflineMode = false);
                       }
                     }
                   },
+                  secondary: savingOfflineMode
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : null,
                 ),
               ],
             ),
@@ -85,7 +130,10 @@ class _ProfileFavoritesScreenState extends State<ProfileFavoritesScreen> {
                     }
                   } catch (error) {
                     if (dialogContext.mounted) {
-                      _showMessage('Unable to sign out: $error');
+                      _showMessage(
+                        'Unable to sign out: '
+                        '${CafeteriaService.friendlyError(error)}',
+                      );
                     }
                   }
                 },
@@ -100,7 +148,12 @@ class _ProfileFavoritesScreenState extends State<ProfileFavoritesScreen> {
         ),
       );
     } catch (error) {
-      if (mounted) _showMessage('Unable to load settings: $error');
+      if (mounted) {
+        _showMessage(
+          'Unable to load settings: '
+          '${CafeteriaService.friendlyError(error)}',
+        );
+      }
     }
   }
 
@@ -132,7 +185,9 @@ class _ProfileFavoritesScreenState extends State<ProfileFavoritesScreen> {
         Navigator.pushNamed(context, '/track-order', arguments: orderId);
       }
     } catch (error) {
-      _showMessage('Unable to reorder: $error');
+      _showMessage(
+        'Unable to reorder: ${CafeteriaService.friendlyError(error)}',
+      );
     }
   }
 
@@ -140,6 +195,17 @@ class _ProfileFavoritesScreenState extends State<ProfileFavoritesScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Back',
+          onPressed: () {
+            if (Navigator.canPop(context)) {
+              Navigator.pop(context);
+            } else {
+              Navigator.pushReplacementNamed(context, '/home');
+            }
+          },
+          icon: const Icon(Icons.arrow_back),
+        ),
         title: const Text('My Profile'),
         actions: [
           IconButton(
@@ -157,7 +223,10 @@ class _ProfileFavoritesScreenState extends State<ProfileFavoritesScreen> {
               return Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
-                  child: Text('Unable to load profile: ${snapshot.error}'),
+                  child: Text(
+                    'Unable to load profile: '
+                    '${CafeteriaService.friendlyError(snapshot.error!)}',
+                  ),
                 ),
               );
             }
@@ -237,7 +306,7 @@ class _ProfileFavoritesScreenState extends State<ProfileFavoritesScreen> {
                     onTap: () => Navigator.pushNamed(context, '/favorites'),
                   ),
                   const SizedBox(height: 10),
-                  _FavoritePreview(profile: profile),
+                  const _FavoritePreview(),
                   const SizedBox(height: 22),
                   _SectionHeader(
                     title: 'Recent Orders',
@@ -303,41 +372,56 @@ class _ProfileFavoritesScreenState extends State<ProfileFavoritesScreen> {
 }
 
 class _FavoritePreview extends StatelessWidget {
-  const _FavoritePreview({required this.profile});
-
-  final Map<String, dynamic> profile;
+  const _FavoritePreview();
 
   @override
   Widget build(BuildContext context) => StreamBuilder<List<FoodItem>>(
     stream: CafeteriaService.instance.menuItems,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
-        return Text('Unable to load favorites: ${snapshot.error}');
+        return Text(
+          'Unable to load favorites: '
+          '${CafeteriaService.friendlyError(snapshot.error!)}',
+        );
       }
       if (!snapshot.hasData) {
         return const Center(child: CircularProgressIndicator());
       }
-      final ids = profile['favoriteItemIds'];
-      final favorites = snapshot.data!
-          .where((item) => ids is List && ids.contains(item.id))
-          .toList();
-      if (favorites.isEmpty) {
-        return const Text(
-          'No favorites yet. Tap the heart on a menu item to save it.',
-          style: TextStyle(color: AppTheme.muted),
-        );
-      }
-      return SizedBox(
-        height: 122,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: favorites.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 10),
-          itemBuilder: (context, index) => SizedBox(
-            width: 180,
-            child: _FavoriteCard(item: favorites[index]),
-          ),
-        ),
+      return StreamBuilder<Map<String, dynamic>>(
+        stream: CafeteriaService.instance.watchCurrentUserProfile(),
+        builder: (context, profileSnapshot) {
+          if (profileSnapshot.hasError) {
+            return Text(
+              'Unable to load favorites: '
+              '${CafeteriaService.friendlyError(profileSnapshot.error!)}',
+            );
+          }
+          if (!profileSnapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final ids = profileSnapshot.data!['favoriteItemIds'];
+          final favorites = snapshot.data!
+              .where((item) => ids is List && ids.contains(item.id))
+              .toList();
+          if (favorites.isEmpty) {
+            return const Text(
+              'No favorites yet. Tap the heart on a menu item to save it.',
+              style: TextStyle(color: AppTheme.muted),
+            );
+          }
+          return SizedBox(
+            height: 122,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: favorites.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              itemBuilder: (context, index) => SizedBox(
+                width: 180,
+                child: _FavoriteCard(item: favorites[index]),
+              ),
+            ),
+          );
+        },
       );
     },
   );
@@ -356,7 +440,10 @@ class _RecentOrders extends StatelessWidget {
       stream: CafeteriaService.instance.getOrdersForUser(user.uid),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return Text('Unable to load recent orders: ${snapshot.error}');
+          return Text(
+            'Unable to load recent orders: '
+            '${CafeteriaService.friendlyError(snapshot.error!)}',
+          );
         }
         if (!snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
@@ -409,7 +496,14 @@ class _FavoriteCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       child: Row(
         children: [
-          Icon(item.icon, color: AppTheme.navy, size: 30),
+          SizedBox(
+            width: 42,
+            height: 42,
+            child: FoodItemImage(
+              item: item,
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

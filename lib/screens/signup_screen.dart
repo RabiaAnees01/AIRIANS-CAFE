@@ -16,7 +16,6 @@ class _SignupScreenState extends State<SignupScreen> {
   final _roleId = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
-  String _role = 'Student';
   bool _obscurePassword = true;
   bool _isLoading = false;
 
@@ -40,10 +39,11 @@ class _SignupScreenState extends State<SignupScreen> {
         roleId: _roleId.text,
         email: _email.text,
         password: _password.text,
-        role: _role,
+        role: 'student',
       );
     } catch (error) {
-      errorMessage = 'Unable to create account: $error';
+      errorMessage =
+          'Unable to create account: ${CafeteriaService.friendlyError(error)}';
     }
     if (!mounted) return;
     setState(() => _isLoading = false);
@@ -95,21 +95,17 @@ class _SignupScreenState extends State<SignupScreen> {
                       style: TextStyle(color: AppTheme.muted),
                     ),
                     const SizedBox(height: 24),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      children: ['Student', 'Vendor', 'Admin'].map((role) {
-                        final active = _role == role;
-                        return ChoiceChip(
-                          label: Text(role),
-                          selected: active,
-                          selectedColor: AppTheme.navy,
-                          labelStyle: TextStyle(
-                            color: active ? Colors.white : AppTheme.ink,
-                          ),
-                          onSelected: (_) => setState(() => _role = role),
-                        );
-                      }).toList(),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppTheme.background,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text(
+                        'Student accounts can register here. Vendor and admin accounts are provisioned by a cafeteria administrator.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: AppTheme.muted),
+                      ),
                     ),
                     const SizedBox(height: 20),
                     TextFormField(
@@ -126,21 +122,13 @@ class _SignupScreenState extends State<SignupScreen> {
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: _roleId,
-                      decoration: InputDecoration(
-                        labelText: switch (_role) {
-                          'Vendor' => 'Vendor / Stall ID',
-                          'Admin' => 'Admin / Staff ID',
-                          _ => 'Roll Number',
-                        },
-                        prefixIcon: const Icon(Icons.badge_outlined),
+                      decoration: const InputDecoration(
+                        labelText: 'Roll Number',
+                        prefixIcon: Icon(Icons.badge_outlined),
                       ),
                       validator: (value) =>
                           value == null || value.trim().isEmpty
-                          ? 'Enter your ${switch (_role) {
-                              'Vendor' => 'vendor or stall ID',
-                              'Admin' => 'admin or staff ID',
-                              _ => 'roll number',
-                            }}'
+                          ? 'Enter your roll number'
                           : null,
                     ),
                     const SizedBox(height: 12),

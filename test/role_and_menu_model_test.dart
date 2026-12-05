@@ -12,6 +12,23 @@ void main() {
   });
 
   group('menu item availability', () {
+    test('seeds a full menu across food and drink categories', () {
+      expect(FoodItem.samples.length, greaterThan(4));
+      expect(
+        FoodItem.samples.map((item) => item.category).toSet(),
+        containsAll(['Desi', 'Fast Food', 'Drinks']),
+      );
+      expect(
+        FoodItem.samples.every(
+          (item) =>
+              (item.imageUrl ??
+                      FoodItem.defaultImageFor(item.name, item.category))
+                  .startsWith('https://'),
+        ),
+        isTrue,
+      );
+    });
+
     test('requires an assigned vendor and positive stock to place orders', () {
       final unassigned = FoodItem.fromMap('tea', {
         'name': 'Tea',

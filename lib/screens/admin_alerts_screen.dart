@@ -6,10 +6,38 @@ import '../models/food_item.dart';
 import '../models/order_model.dart';
 import '../services/cafeteria_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/food_item_image.dart';
 import '../widgets/menu_item_editor.dart';
 
-class AdminAlertsScreen extends StatelessWidget {
+class AdminAlertsScreen extends StatefulWidget {
   const AdminAlertsScreen({super.key});
+
+  @override
+  State<AdminAlertsScreen> createState() => _AdminAlertsScreenState();
+}
+
+class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    _seedMenu();
+  }
+
+  Future<void> _seedMenu() async {
+    try {
+      await CafeteriaService.instance.seedMenuIfEmpty();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Unable to prepare menu defaults: '
+            '${CafeteriaService.friendlyError(error)}',
+          ),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<String>(
@@ -17,18 +45,33 @@ class AdminAlertsScreen extends StatelessWidget {
     builder: (context, roleSnapshot) {
       if (roleSnapshot.hasError) {
         return Scaffold(
-          appBar: AppBar(title: const Text('Admin Oversight')),
+          appBar: AppBar(
+            leading: _adminBackButton(context),
+            title: const Text('Admin Oversight'),
+          ),
           body: Center(
-            child: Text('Unable to verify your role: ${roleSnapshot.error}'),
+            child: Text(
+              'Unable to verify your role: '
+              '${CafeteriaService.friendlyError(roleSnapshot.error!)}',
+            ),
           ),
         );
       }
       if (!roleSnapshot.hasData) {
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        return Scaffold(
+          appBar: AppBar(
+            leading: _adminBackButton(context),
+            title: const Text('Admin Oversight'),
+          ),
+          body: const Center(child: CircularProgressIndicator()),
+        );
       }
       if (roleSnapshot.data != 'admin') {
         return Scaffold(
-          appBar: AppBar(title: const Text('Admin Oversight')),
+          appBar: AppBar(
+            leading: _adminBackButton(context),
+            title: const Text('Admin Oversight'),
+          ),
           body: const Center(
             child: Text('This oversight screen is available to admins only.'),
           ),
@@ -38,6 +81,18 @@ class AdminAlertsScreen extends StatelessWidget {
     },
   );
 }
+
+Widget _adminBackButton(BuildContext context) => IconButton(
+  tooltip: 'Back',
+  onPressed: () {
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    } else {
+      Navigator.pushReplacementNamed(context, '/profile');
+    }
+  },
+  icon: const Icon(Icons.arrow_back),
+);
 
 class _AdminDashboard extends StatelessWidget {
   const _AdminDashboard();
@@ -82,7 +137,12 @@ class _AdminDashboard extends StatelessWidget {
       );
       if (context.mounted) _showMessage(context, 'Note sent to vendor.');
     } catch (error) {
-      if (context.mounted) _showMessage(context, 'Unable to send note: $error');
+      if (context.mounted) {
+        _showMessage(
+          context,
+          'Unable to send note: ${CafeteriaService.friendlyError(error)}',
+        );
+      }
     }
   }
 
@@ -92,7 +152,10 @@ class _AdminDashboard extends StatelessWidget {
       if (context.mounted) _showMessage(context, 'Alert dismissed.');
     } catch (error) {
       if (context.mounted) {
-        _showMessage(context, 'Unable to dismiss alert: $error');
+        _showMessage(
+          context,
+          'Unable to dismiss alert: ${CafeteriaService.friendlyError(error)}',
+        );
       }
     }
   }
@@ -105,6 +168,17 @@ class _AdminDashboard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
+      leading: IconButton(
+        tooltip: 'Back',
+        onPressed: () {
+          if (Navigator.canPop(context)) {
+            Navigator.pop(context);
+          } else {
+            Navigator.pushReplacementNamed(context, '/profile');
+          }
+        },
+        icon: const Icon(Icons.arrow_back),
+      ),
       title: const Text('Admin Oversight'),
       actions: [
         IconButton(
@@ -162,7 +236,9 @@ class _LiveSystemAlerts extends StatelessWidget {
     builder: (context, menuSnapshot) {
       if (menuSnapshot.hasError) {
         return _ErrorText(
-          message: 'Unable to inspect menu: ${menuSnapshot.error}',
+          message:
+              'Unable to inspect menu: '
+              '${CafeteriaService.friendlyError(menuSnapshot.error!)}',
         );
       }
       if (!menuSnapshot.hasData) {
@@ -176,7 +252,9 @@ class _LiveSystemAlerts extends StatelessWidget {
         builder: (context, orderSnapshot) {
           if (orderSnapshot.hasError) {
             return _ErrorText(
-              message: 'Unable to inspect orders: ${orderSnapshot.error}',
+              message:
+                  'Unable to inspect orders: '
+                  '${CafeteriaService.friendlyError(orderSnapshot.error!)}',
             );
           }
           if (!orderSnapshot.hasData) {
@@ -195,7 +273,8 @@ class _LiveSystemAlerts extends StatelessWidget {
               if (vendorSnapshot.hasError) {
                 return _ErrorText(
                   message:
-                      'Unable to inspect vendor updates: ${vendorSnapshot.error}',
+                      'Unable to inspect vendor updates: '
+                      '${CafeteriaService.friendlyError(vendorSnapshot.error!)}',
                 );
               }
               if (!vendorSnapshot.hasData) {
@@ -267,7 +346,11 @@ class _FirestoreAlerts extends StatelessWidget {
     stream: CafeteriaService.instance.adminAlerts,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
-        return _ErrorText(message: 'Unable to load alerts: ${snapshot.error}');
+        return _ErrorText(
+          message:
+              'Unable to load alerts: '
+              '${CafeteriaService.friendlyError(snapshot.error!)}',
+        );
       }
       if (!snapshot.hasData) {
         return const Center(child: CircularProgressIndicator());
@@ -345,7 +428,11 @@ class _VendorDirectory extends StatelessWidget {
     stream: CafeteriaService.instance.vendors,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
-        return _ErrorText(message: 'Unable to load vendors: ${snapshot.error}');
+        return _ErrorText(
+          message:
+              'Unable to load vendors: '
+              '${CafeteriaService.friendlyError(snapshot.error!)}',
+        );
       }
       if (!snapshot.hasData) {
         return const Center(child: CircularProgressIndicator());
@@ -382,7 +469,11 @@ class _MenuOversight extends StatelessWidget {
     stream: CafeteriaService.instance.menuItems,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
-        return _ErrorText(message: 'Unable to load menu: ${snapshot.error}');
+        return _ErrorText(
+          message:
+              'Unable to load menu: '
+              '${CafeteriaService.friendlyError(snapshot.error!)}',
+        );
       }
       if (!snapshot.hasData) {
         return const Center(child: CircularProgressIndicator());
@@ -395,9 +486,13 @@ class _MenuOversight extends StatelessWidget {
             .map(
               (item) => Card(
                 child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: AppTheme.background,
-                    child: Icon(item.icon, color: AppTheme.navy),
+                  leading: SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: FoodItemImage(
+                      item: item,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                   title: Text(item.name),
                   subtitle: Text(
@@ -425,7 +520,11 @@ class _OrderOversight extends StatelessWidget {
     stream: CafeteriaService.instance.allOrders,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
-        return _ErrorText(message: 'Unable to load orders: ${snapshot.error}');
+        return _ErrorText(
+          message:
+              'Unable to load orders: '
+              '${CafeteriaService.friendlyError(snapshot.error!)}',
+        );
       }
       if (!snapshot.hasData) {
         return const Center(child: CircularProgressIndicator());

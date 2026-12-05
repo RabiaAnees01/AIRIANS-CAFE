@@ -114,7 +114,8 @@ class CustomDrawer extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.all(16),
                         child: Text(
-                          'Unable to load role: ${snapshot.error}',
+                          'Unable to load role: '
+                          '${CafeteriaService.friendlyError(snapshot.error!)}',
                           textAlign: TextAlign.center,
                         ),
                       ),

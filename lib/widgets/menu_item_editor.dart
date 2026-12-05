@@ -1,7 +1,12 @@
+import 'dart:typed_data';
+
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/food_item.dart';
 import '../services/cafeteria_service.dart';
+import '../theme/app_theme.dart';
+import 'food_item_image.dart';
 
 Future<void> showMenuItemEditor(BuildContext context, {FoodItem? item}) async {
   await showDialog<void>(
@@ -37,6 +42,9 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
     text: widget.item?.stockQuantity?.toString() ?? '',
   );
   late bool _available = widget.item?.inStock ?? true;
+  final _picker = ImagePicker();
+  Uint8List? _selectedImageBytes;
+  String? _selectedImageMimeType;
   bool _saving = false;
 
   @override
@@ -64,22 +72,62 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
           inStock: _available,
           description: _description.text,
           stockQuantity: quantity,
+          imageBytes: _selectedImageBytes,
+          imageMimeType: _selectedImageMimeType,
         );
       } else {
         await CafeteriaService.instance.updateMenuItem(
           itemId: widget.item!.id,
+          name: _name.text,
+          category: _category.text,
+          description: _description.text,
           price: price,
           inStock: _available,
           stockQuantity: quantity,
+          imageBytes: _selectedImageBytes,
+          imageMimeType: _selectedImageMimeType,
         );
       }
       if (mounted) Navigator.pop(context);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Unable to save menu item: $error')),
+          SnackBar(
+            content: Text(
+              'Unable to save menu item: '
+              '${CafeteriaService.friendlyError(error)}',
+            ),
+          ),
         );
         setState(() => _saving = false);
+      }
+    }
+  }
+
+  Future<void> _pickImage() async {
+    try {
+      final image = await _picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+        maxWidth: 1600,
+      );
+      if (image == null) return;
+      final bytes = await image.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _selectedImageBytes = bytes;
+        _selectedImageMimeType = image.mimeType;
+      });
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Unable to select image: '
+              '${CafeteriaService.friendlyError(error)}',
+            ),
+          ),
+        );
       }
     }
   }
@@ -104,33 +152,66 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (widget.item == null) ...[
-              TextFormField(
-                controller: _name,
-                decoration: const InputDecoration(labelText: 'Item name'),
-                validator: (value) => _required(value, 'an item name'),
+            TextFormField(
+              controller: _name,
+              decoration: const InputDecoration(labelText: 'Item name'),
+              validator: (value) => _required(value, 'an item name'),
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _category,
+              decoration: const InputDecoration(labelText: 'Category'),
+              validator: (value) => _required(value, 'a category'),
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _description,
+              minLines: 1,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Description (optional)',
               ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _category,
-                decoration: const InputDecoration(labelText: 'Category'),
-                validator: (value) => _required(value, 'a category'),
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _description,
-                minLines: 1,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Description (optional)',
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                SizedBox(
+                  width: 96,
+                  height: 82,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: _selectedImageBytes != null
+                        ? Image.memory(_selectedImageBytes!, fit: BoxFit.cover)
+                        : widget.item == null
+                        ? ColoredBox(
+                            color: AppTheme.background,
+                            child: Icon(
+                              FoodItem.iconFor(_name.text, _category.text),
+                              color: AppTheme.navy,
+                              size: 34,
+                            ),
+                          )
+                        : FoodItemImage(
+                            item: widget.item!,
+                            borderRadius: BorderRadius.zero,
+                          ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-            ] else
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text('${widget.item!.name} • ${widget.item!.category}'),
-              ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _saving ? null : _pickImage,
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: Text(
+                      _selectedImageBytes == null
+                          ? 'Choose food photo'
+                          : 'Change photo',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
             TextFormField(
               controller: _price,
               keyboardType: TextInputType.number,

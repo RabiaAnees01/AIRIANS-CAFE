@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/food_item.dart';
 import '../services/cafeteria_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/food_item_image.dart';
 
 class CustomizeOrderScreen extends StatefulWidget {
   const CustomizeOrderScreen({required this.item, super.key});
@@ -47,7 +48,12 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Unable to load your profile: $error')),
+          SnackBar(
+            content: Text(
+              'Unable to load your profile: '
+              '${CafeteriaService.friendlyError(error)}',
+            ),
+          ),
         );
       }
     } finally {
@@ -112,7 +118,8 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
         addOns: [if (_extraCheese) 'Extra Cheese', if (_drink) 'Drink'],
       );
     } catch (error) {
-      errorMessage = 'Unable to place order: $error';
+      errorMessage =
+          'Unable to place order: ${CafeteriaService.friendlyError(error)}';
     }
     if (!mounted) return;
     setState(() => _isSaving = false);
@@ -133,17 +140,44 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
       builder: (context, itemSnapshot) {
         if (itemSnapshot.hasError) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Customize Order')),
+            appBar: AppBar(
+              leading: IconButton(
+                tooltip: 'Back',
+                onPressed: () {
+                  if (Navigator.canPop(context)) {
+                    Navigator.pop(context);
+                  } else {
+                    Navigator.pushReplacementNamed(context, '/home');
+                  }
+                },
+                icon: const Icon(Icons.arrow_back),
+              ),
+              title: const Text('Customize Order'),
+            ),
             body: Center(
               child: Text(
-                'Unable to load current menu price: ${itemSnapshot.error}',
+                'Unable to load current menu price: '
+                '${CafeteriaService.friendlyError(itemSnapshot.error!)}',
               ),
             ),
           );
         }
         if (itemSnapshot.hasData && itemSnapshot.data == null) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Customize Order')),
+            appBar: AppBar(
+              leading: IconButton(
+                tooltip: 'Back',
+                onPressed: () {
+                  if (Navigator.canPop(context)) {
+                    Navigator.pop(context);
+                  } else {
+                    Navigator.pushReplacementNamed(context, '/home');
+                  }
+                },
+                icon: const Icon(Icons.arrow_back),
+              ),
+              title: const Text('Customize Order'),
+            ),
             body: Center(child: Text('This menu item is no longer available.')),
           );
         }
@@ -172,9 +206,13 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
               Card(
                 child: ListTile(
                   contentPadding: const EdgeInsets.all(14),
-                  leading: CircleAvatar(
-                    backgroundColor: AppTheme.background,
-                    child: Icon(item.icon, color: AppTheme.navy),
+                  leading: SizedBox(
+                    width: 58,
+                    height: 58,
+                    child: FoodItemImage(
+                      item: item,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                   title: Text(
                     item.name,

@@ -35,7 +35,8 @@ class _LoginScreenState extends State<LoginScreen> {
         password: _password.text,
       );
     } catch (error) {
-      errorMessage = 'Unable to sign in: $error';
+      errorMessage =
+          'Unable to sign in: ${CafeteriaService.friendlyError(error)}';
     }
     if (!mounted) return;
     setState(() => _isLoading = false);

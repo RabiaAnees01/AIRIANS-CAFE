@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 
 import '../models/admin_alert_model.dart';
 import '../models/food_item.dart';
@@ -12,6 +15,7 @@ class CafeteriaService {
 
   final _auth = FirebaseAuth.instance;
   final _firestore = FirebaseFirestore.instance;
+  final _storage = FirebaseStorage.instance;
 
   User? get currentUser => _auth.currentUser;
 
@@ -71,8 +75,12 @@ class CafeteriaService {
     required String role,
   }) async {
     final normalizedRole = normalizeRole(role);
-    if (!const ['student', 'vendor', 'admin'].contains(normalizedRole)) {
-      throw ArgumentError.value(role, 'role', 'Unsupported account role');
+    if (normalizedRole != 'student') {
+      throw ArgumentError.value(
+        role,
+        'role',
+        'Vendor and admin accounts must be provisioned by an administrator.',
+      );
     }
     if (roleId.trim().isEmpty) {
       throw ArgumentError.value(roleId, 'roleId', 'An ID is required');
@@ -154,14 +162,17 @@ class CafeteriaService {
     _ => throw ArgumentError.value(role, 'role', 'Unsupported account role'),
   };
 
-  Stream<List<FoodItem>> get menuItems => _firestore
-      .collection('menu_items')
-      .snapshots()
-      .map(
-        (snapshot) => snapshot.docs
-            .map((document) => FoodItem.fromMap(document.id, document.data()))
-            .toList(),
-      );
+  Stream<List<FoodItem>> get menuItems =>
+      _firestore.collection('menu_items').snapshots().map((snapshot) {
+        final itemsById = {for (final item in FoodItem.samples) item.id: item};
+        for (final document in snapshot.docs) {
+          itemsById[document.id] = FoodItem.fromMap(
+            document.id,
+            document.data(),
+          );
+        }
+        return itemsById.values.toList();
+      });
 
   Stream<FoodItem?> watchMenuItem(String itemId) => _firestore
       .collection('menu_items')
@@ -174,12 +185,20 @@ class CafeteriaService {
       );
 
   Future<void> seedMenuIfEmpty() async {
+    final role = await getCurrentUserRole();
+    if (!const ['vendor', 'admin'].contains(role)) return;
     final collection = _firestore.collection('menu_items');
-    final currentItems = await collection.limit(1).get();
-    if (currentItems.docs.isNotEmpty) return;
+    final currentItems = await collection.get();
+    final existingIds = currentItems.docs
+        .map((document) => document.id)
+        .toSet();
+    final missingItems = FoodItem.samples
+        .where((item) => !existingIds.contains(item.id))
+        .toList();
+    if (missingItems.isEmpty) return;
 
     final batch = _firestore.batch();
-    for (final item in FoodItem.samples) {
+    for (final item in missingItems) {
       batch.set(collection.doc(item.id), {
         'name': item.name,
         'price': item.price,
@@ -187,6 +206,9 @@ class CafeteriaService {
         'inStock': true,
         'stockQuantity': null,
         'description': '',
+        'imageUrl':
+            item.imageUrl ?? FoodItem.defaultImageFor(item.name, item.category),
+        if (role == 'vendor') 'ownerVendorId': currentUser!.uid,
       });
     }
     await batch.commit();
@@ -199,6 +221,8 @@ class CafeteriaService {
     required bool inStock,
     required String description,
     int? stockQuantity,
+    Uint8List? imageBytes,
+    String? imageMimeType,
   }) async {
     await _requireRole(const ['vendor']);
     if (name.trim().isEmpty || category.trim().isEmpty || price < 0) {
@@ -206,6 +230,14 @@ class CafeteriaService {
     }
     final user = currentUser!;
     final reference = _firestore.collection('menu_items').doc();
+    final imageUrl = imageBytes == null
+        ? null
+        : await _uploadMenuImage(
+            itemId: reference.id,
+            userId: user.uid,
+            bytes: imageBytes,
+            mimeType: imageMimeType,
+          );
     await reference.set({
       'name': name.trim(),
       'price': price,
@@ -213,6 +245,7 @@ class CafeteriaService {
       'inStock': inStock && stockQuantity != 0,
       'stockQuantity': stockQuantity,
       'description': description.trim(),
+      'imageUrl': ?imageUrl,
       'ownerVendorId': user.uid,
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
@@ -221,34 +254,86 @@ class CafeteriaService {
 
   Future<void> updateMenuItem({
     required String itemId,
+    required String name,
+    required String category,
+    required String description,
     required int price,
     required bool inStock,
     required int? stockQuantity,
+    Uint8List? imageBytes,
+    String? imageMimeType,
   }) async {
     final role = await getCurrentUserRole();
     if (!const ['vendor', 'admin'].contains(role)) {
       throw StateError('Your account is not permitted to manage menu items.');
     }
-    if (price < 0 || (stockQuantity != null && stockQuantity < 0)) {
-      throw ArgumentError('Price and stock quantity cannot be negative.');
+    if (name.trim().isEmpty ||
+        category.trim().isEmpty ||
+        price < 0 ||
+        (stockQuantity != null && stockQuantity < 0)) {
+      throw ArgumentError(
+        'Enter a name, category, and non-negative price and stock quantity.',
+      );
     }
     final user = currentUser!;
     final reference = _firestore.collection('menu_items').doc(itemId);
     final item = await reference.get();
+    if (!item.exists) throw StateError('This menu item no longer exists.');
     final ownerVendorId = item.data()?['ownerVendorId'];
     if (role == 'vendor' &&
         ownerVendorId is String &&
         ownerVendorId != user.uid) {
       throw StateError('This menu item is managed by another vendor.');
     }
+    final imageUrl = imageBytes == null
+        ? null
+        : await _uploadMenuImage(
+            itemId: itemId,
+            userId: user.uid,
+            bytes: imageBytes,
+            mimeType: imageMimeType,
+          );
     await reference.update({
+      'name': name.trim(),
+      'category': category.trim(),
+      'description': description.trim(),
       'price': price,
       'inStock': inStock && (stockQuantity == null || stockQuantity > 0),
       'stockQuantity': stockQuantity,
-      if (role == 'vendor' && ownerVendorId == null)
-        'ownerVendorId': user.uid,
+      'imageUrl': ?imageUrl,
+      if (role == 'vendor' && ownerVendorId == null) 'ownerVendorId': user.uid,
       'updatedAt': FieldValue.serverTimestamp(),
     });
+  }
+
+  Future<String> _uploadMenuImage({
+    required String itemId,
+    required String userId,
+    required Uint8List bytes,
+    required String? mimeType,
+  }) async {
+    if (bytes.isEmpty) throw ArgumentError('The selected image is empty.');
+    if (bytes.length > 5 * 1024 * 1024) {
+      throw ArgumentError('Choose an image smaller than 5 MB.');
+    }
+    final contentType = switch (mimeType) {
+      'image/png' => 'image/png',
+      'image/webp' => 'image/webp',
+      _ => 'image/jpeg',
+    };
+    final extension = switch (contentType) {
+      'image/png' => 'png',
+      'image/webp' => 'webp',
+      _ => 'jpg',
+    };
+    final reference = _storage.ref().child(
+      'menu-items/$userId/$itemId/${DateTime.now().microsecondsSinceEpoch}.$extension',
+    );
+    final result = await reference.putData(
+      bytes,
+      SettableMetadata(contentType: contentType),
+    );
+    return result.ref.getDownloadURL();
   }
 
   Future<void> setStock(String itemId, bool inStock) async {
@@ -259,6 +344,7 @@ class CafeteriaService {
     final user = currentUser!;
     final reference = _firestore.collection('menu_items').doc(itemId);
     final item = await reference.get();
+    if (!item.exists) throw StateError('This menu item no longer exists.');
     final ownerVendorId = item.data()?['ownerVendorId'];
     if (role == 'vendor' &&
         ownerVendorId is String &&
@@ -275,8 +361,7 @@ class CafeteriaService {
     }
     await reference.update({
       'inStock': inStock,
-      if (role == 'vendor' && ownerVendorId == null)
-        'ownerVendorId': user.uid,
+      if (role == 'vendor' && ownerVendorId == null) 'ownerVendorId': user.uid,
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
@@ -304,16 +389,11 @@ class CafeteriaService {
     final user = currentUser;
     if (user == null) throw StateError('Please sign in to change settings.');
     if (enabled) {
+      await _firestore.collection('users').doc(user.uid).update({
+        'settings.offlineMode': true,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
       await _firestore.disableNetwork();
-      try {
-        await _firestore.collection('users').doc(user.uid).update({
-          'settings.offlineMode': true,
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-      } catch (_) {
-        await _firestore.enableNetwork();
-        rethrow;
-      }
     } else {
       await _firestore.enableNetwork();
       await _firestore.collection('users').doc(user.uid).update({
@@ -365,10 +445,19 @@ class CafeteriaService {
         .map((orders) => orders.isEmpty ? null : orders.first);
   }
 
-  Stream<List<OrderModel>> get allOrders => _firestore
-      .collection('orders')
-      .snapshots()
-      .map(
+  Stream<List<OrderModel>> get allOrders {
+    final user = currentUser;
+    if (user == null) {
+      return Stream.error(StateError('Please sign in to view orders.'));
+    }
+    return Stream.fromFuture(getCurrentUserRole()).asyncExpand((role) {
+      final query = _firestore.collection('orders');
+      final snapshots = switch (role) {
+        'vendor' => query.where('vendorId', isEqualTo: user.uid).snapshots(),
+        'admin' => query.snapshots(),
+        _ => query.where('userId', isEqualTo: user.uid).snapshots(),
+      };
+      return snapshots.map(
         (snapshot) => _sortOrders(
           snapshot.docs
               .map(
@@ -377,6 +466,8 @@ class CafeteriaService {
               .toList(),
         ),
       );
+    });
+  }
 
   Future<String> createOrder({
     required String itemId,
@@ -413,9 +504,7 @@ class CafeteriaService {
     }
     final vendorId = itemData['ownerVendorId'];
     if (vendorId is! String || vendorId.isEmpty) {
-      throw StateError(
-        'This menu item has not been assigned to a vendor yet.',
-      );
+      throw StateError('This menu item has not been assigned to a vendor yet.');
     }
     final orderTotal =
         currentPrice +
@@ -456,8 +545,7 @@ class CafeteriaService {
     if (role == 'vendor') {
       final order = await _firestore.collection('orders').doc(orderId).get();
       final assignedVendor = order.data()?['vendorId'];
-      if (!order.exists ||
-          assignedVendor != currentUser?.uid) {
+      if (!order.exists || assignedVendor != currentUser?.uid) {
         throw StateError('This order is not assigned to your stall.');
       }
     }
@@ -492,6 +580,14 @@ class CafeteriaService {
             )
             .toList(),
       );
+
+  static String friendlyError(Object error) {
+    if (error is FirebaseException &&
+        const ['permission-denied', 'unauthorized'].contains(error.code)) {
+      return 'Your account does not have permission to access this data. Ask a Firebase administrator to review and deploy firestore.rules for airianscafe-f16cd.';
+    }
+    return error.toString();
+  }
 
   Future<void> removeAlert(String alertId) async {
     await _requireRole(const ['admin']);
