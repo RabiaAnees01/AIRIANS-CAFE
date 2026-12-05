@@ -16,6 +16,7 @@ abstract final class AppTheme {
       seedColor: navy,
       primary: navy,
       secondary: amber,
+      tertiary: emerald,
       surface: Colors.white,
       error: const Color(0xFFB42318),
     ),

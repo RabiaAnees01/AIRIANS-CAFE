@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/food_item.dart';
+import '../services/cafeteria_service.dart';
 import '../theme/app_theme.dart';
 
 class CustomizeOrderScreen extends StatefulWidget {
@@ -14,14 +15,39 @@ class CustomizeOrderScreen extends StatefulWidget {
 
 class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _rollNumber = TextEditingController(text: '243746');
+  final _rollNumber = TextEditingController();
   String _spiceLevel = 'Medium';
   String _breakSlot = '11:30 AM Break';
   bool _extraCheese = false;
   bool _drink = false;
+  bool _isSaving = false;
+  bool _isLoadingProfile = true;
 
   int get _total =>
       widget.item.price + (_extraCheese ? 50 : 0) + (_drink ? 50 : 0);
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRollNumber();
+  }
+
+  Future<void> _loadRollNumber() async {
+    try {
+      final profile = await CafeteriaService.instance.getCurrentUserProfile();
+      if (mounted) {
+        _rollNumber.text = profile['rollNumber'] as String? ?? '';
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to load your profile: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoadingProfile = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -46,7 +72,10 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
             const Divider(height: 24),
             _PriceLine(label: 'Total', price: _total, bold: true),
             const SizedBox(height: 8),
-            Text('Pickup: $_breakSlot', style: const TextStyle(color: AppTheme.muted)),
+            Text(
+              'Pickup: $_breakSlot',
+              style: const TextStyle(color: AppTheme.muted),
+            ),
           ],
         ),
         actions: [
@@ -62,10 +91,32 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
       ),
     );
     if (!mounted || confirmed != true) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Pre-order confirmed!')),
-    );
-    Navigator.pushReplacementNamed(context, '/track-order');
+    setState(() => _isSaving = true);
+    String? orderId;
+    String? errorMessage;
+    try {
+      orderId = await CafeteriaService.instance.createOrder(
+        itemName: widget.item.name,
+        itemCount: 1 + (_drink ? 1 : 0),
+        total: _total,
+        pickupTime: _breakSlot,
+        rollNumber: _rollNumber.text,
+        spiceLevel: _spiceLevel,
+        addOns: [if (_extraCheese) 'Extra Cheese', if (_drink) 'Drink'],
+      );
+    } catch (error) {
+      errorMessage = 'Unable to place order: $error';
+    }
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+    if (errorMessage != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorMessage)));
+      return;
+    }
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Pre-order confirmed!')));
+    Navigator.pushReplacementNamed(context, '/track-order', arguments: orderId);
   }
 
   @override
@@ -100,7 +151,10 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              Text('Spice Level', style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                'Spice Level',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               RadioGroup<String>(
                 groupValue: _spiceLevel,
                 onChanged: (value) {
@@ -168,10 +222,9 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
                   labelText: 'Roll Number',
                   prefixIcon: Icon(Icons.badge_outlined),
                 ),
-                validator: (value) =>
-                    value == null || value.trim().isEmpty
-                        ? 'Enter your roll number'
-                        : null,
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Enter your roll number'
+                    : null,
               ),
               const SizedBox(height: 18),
               Container(
@@ -183,8 +236,19 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
                 ),
               ),
               ElevatedButton(
-                onPressed: _confirmOrder,
-                child: const Text('Confirm Pre-Order'),
+                onPressed: _isSaving || _isLoadingProfile
+                    ? null
+                    : _confirmOrder,
+                child: _isSaving
+                    ? const SizedBox(
+                        height: 22,
+                        width: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Confirm Pre-Order'),
               ),
             ],
           ),
@@ -211,7 +275,10 @@ class _PriceLine extends StatelessWidget {
     child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: TextStyle(fontWeight: bold ? FontWeight.w700 : null)),
+        Text(
+          label,
+          style: TextStyle(fontWeight: bold ? FontWeight.w700 : null),
+        ),
         Text(
           'Rs. $price',
           style: TextStyle(fontWeight: bold ? FontWeight.w700 : null),

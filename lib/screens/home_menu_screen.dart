@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/food_item.dart';
+import '../services/cafeteria_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../widgets/custom_drawer.dart';
@@ -18,6 +19,23 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
   static const _categories = ['All', 'Fast Food', 'Desi', 'Drinks'];
 
   @override
+  void initState() {
+    super.initState();
+    _seedMenu();
+  }
+
+  Future<void> _seedMenu() async {
+    try {
+      await CafeteriaService.instance.seedMenuIfEmpty();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to load the menu: $error')),
+      );
+    }
+  }
+
+  @override
   void dispose() {
     _search.dispose();
     super.dispose();
@@ -26,11 +44,6 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
   @override
   Widget build(BuildContext context) {
     final query = _search.text.toLowerCase();
-    final visibleItems = FoodItem.samples.where((item) {
-      final matchesCategory = _category == 'All' || item.category == _category;
-      return matchesCategory && item.name.toLowerCase().contains(query);
-    }).toList();
-
     return Scaffold(
       drawer: const CustomDrawer(),
       body: SafeArea(
@@ -102,7 +115,10 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
             SizedBox(
               height: 62,
               child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
                 scrollDirection: Axis.horizontal,
                 children: _categories.map((category) {
                   final selected = category == _category;
@@ -123,26 +139,45 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
               ),
             ),
             Expanded(
-              child: visibleItems.isEmpty
-                  ? const Center(child: Text('No food found.'))
-                  : LayoutBuilder(
-                      builder: (context, constraints) {
-                        final columns = constraints.maxWidth > 650 ? 3 : 2;
-                        return GridView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                          itemCount: visibleItems.length,
-                          gridDelegate:
-                              SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: columns,
-                                crossAxisSpacing: 12,
-                                mainAxisSpacing: 12,
-                                childAspectRatio: 0.78,
-                              ),
-                          itemBuilder: (context, index) =>
-                              _FoodCard(item: visibleItems[index]),
-                        );
-                      },
-                    ),
+              child: StreamBuilder<List<FoodItem>>(
+                stream: CafeteriaService.instance.menuItems,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Text('Unable to load menu: ${snapshot.error}'),
+                    );
+                  }
+                  if (!snapshot.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  final visibleItems = snapshot.data!.where((item) {
+                    final matchesCategory =
+                        _category == 'All' || item.category == _category;
+                    return matchesCategory &&
+                        item.name.toLowerCase().contains(query);
+                  }).toList();
+                  if (visibleItems.isEmpty) {
+                    return const Center(child: Text('No food found.'));
+                  }
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      final columns = constraints.maxWidth > 650 ? 3 : 2;
+                      return GridView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                        itemCount: visibleItems.length,
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: columns,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                          childAspectRatio: 0.78,
+                        ),
+                        itemBuilder: (context, index) =>
+                            _FoodCard(item: visibleItems[index]),
+                      );
+                    },
+                  );
+                },
+              ),
             ),
           ],
         ),
@@ -180,13 +215,14 @@ class _FoodCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: AppTheme.emerald.withValues(alpha: 0.12),
+                color: (item.inStock ? AppTheme.emerald : AppTheme.muted)
+                    .withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: const Text(
-                'In Stock',
+              child: Text(
+                item.inStock ? 'In Stock' : 'Out of Stock',
                 style: TextStyle(
-                  color: AppTheme.emerald,
+                  color: item.inStock ? AppTheme.emerald : AppTheme.muted,
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                 ),
@@ -222,11 +258,13 @@ class _FoodCard extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    onPressed: () => Navigator.pushNamed(
-                      context,
-                      '/customize-order',
-                      arguments: item,
-                    ),
+                    onPressed: item.inStock
+                        ? () => Navigator.pushNamed(
+                            context,
+                            '/customize-order',
+                            arguments: item,
+                          )
+                        : null,
                     child: const Text('+ Add'),
                   ),
                 ),

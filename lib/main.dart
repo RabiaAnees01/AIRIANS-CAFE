@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'models/food_item.dart';
@@ -11,10 +12,21 @@ import 'screens/track_order_screen.dart';
 import 'screens/vendor_dashboard_screen.dart';
 import 'theme/app_theme.dart';
 
-void main() => runApp(const AumcCafeteriaApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  Object? initializationError;
+  try {
+    await Firebase.initializeApp();
+  } catch (error) {
+    initializationError = error;
+  }
+  runApp(AumcCafeteriaApp(initializationError: initializationError));
+}
 
 class AumcCafeteriaApp extends StatelessWidget {
-  const AumcCafeteriaApp({super.key});
+  const AumcCafeteriaApp({this.initializationError, super.key});
+
+  final Object? initializationError;
 
   @override
   Widget build(BuildContext context) {
@@ -22,7 +34,10 @@ class AumcCafeteriaApp extends StatelessWidget {
       title: 'AUMC Cafeteria',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      initialRoute: '/login',
+      home: initializationError == null
+          ? null
+          : FirebaseStartupFailure(error: initializationError.toString()),
+      initialRoute: initializationError == null ? '/login' : null,
       onGenerateRoute: (settings) {
         switch (settings.name) {
           case '/login':
@@ -77,4 +92,46 @@ class AumcCafeteriaApp extends StatelessWidget {
       },
     );
   }
+}
+
+class FirebaseStartupFailure extends StatelessWidget {
+  const FirebaseStartupFailure({required this.error, super.key});
+
+  final String error;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.cloud_off_outlined,
+                  size: 52,
+                  color: AppTheme.navy,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Firebase could not be initialized.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                SelectableText(
+                  error,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: AppTheme.muted),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }

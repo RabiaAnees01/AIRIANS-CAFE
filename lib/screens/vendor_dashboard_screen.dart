@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/food_item.dart';
 import '../models/order_model.dart';
+import '../services/cafeteria_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav_bar.dart';
 
@@ -12,26 +14,50 @@ class VendorDashboardScreen extends StatefulWidget {
 }
 
 class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
-  List<OrderModel> _orders = const [
-    OrderModel(number: '1075', itemCount: 2, pickupTime: '11:30 AM'),
-    OrderModel(number: '1076', itemCount: 1, pickupTime: '11:45 AM'),
-    OrderModel(number: '1077', itemCount: 3, pickupTime: '12:00 PM'),
-  ];
-  final Map<String, bool> _stock = {
-    'Chicken Burger': true,
-    'Pizza': true,
-    'Cold Drink': false,
-  };
+  final _service = CafeteriaService.instance;
+  final Set<String> _updatingStock = {};
 
-  void _markReady(int index) {
-    setState(() {
-      _orders = [
-        for (var i = 0; i < _orders.length; i++)
-          if (i == index) _orders[i].copyWith(status: 'Ready') else _orders[i],
-      ];
-    });
+  late final Stream<List<OrderModel>> _orders = _service.allOrders;
+  late final Stream<List<FoodItem>> _menuItems = _service.menuItems;
+
+  @override
+  void initState() {
+    super.initState();
+    _seedMenu();
+  }
+
+  Future<void> _seedMenu() async {
+    try {
+      await _service.seedMenuIfEmpty();
+    } catch (error) {
+      if (!mounted) return;
+      _showMessage('Unable to load menu stock: $error');
+    }
+  }
+
+  Future<void> _updateStatus(OrderModel order, String status) async {
+    try {
+      await _service.updateOrderStatus(order.id, status);
+      if (mounted) _showMessage('Order #${order.number} marked $status.');
+    } catch (error) {
+      if (mounted) _showMessage('Unable to update order: $error');
+    }
+  }
+
+  Future<void> _toggleStock(FoodItem item, bool inStock) async {
+    setState(() => _updatingStock.add(item.id));
+    try {
+      await _service.setStock(item.id, inStock);
+    } catch (error) {
+      if (mounted) _showMessage('Unable to update ${item.name}: $error');
+    } finally {
+      if (mounted) setState(() => _updatingStock.remove(item.id));
+    }
+  }
+
+  void _showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Order #${_orders[index].number} marked ready.')),
+      SnackBar(content: Text(message)),
     );
   }
 
@@ -69,82 +95,143 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
           children: [
             Text(
-              'Incoming Orders (${_orders.length})',
+              'Incoming Orders',
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 12),
-            ...List.generate(_orders.length, (index) {
-              final order = _orders[index];
-              final ready = order.status == 'Ready';
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '#${order.number}',
-                                style: const TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppTheme.navy,
+            StreamBuilder<List<OrderModel>>(
+              stream: _orders,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return _StreamError(message: 'Unable to load orders: ${snapshot.error}');
+                }
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final orders = snapshot.data!;
+                if (orders.isEmpty) {
+                  return const _EmptySection(message: 'No incoming orders.');
+                }
+                return Column(
+                  children: orders.map((order) {
+                    final ready = order.status == 'Ready';
+                    final nextStatus =
+                        order.status == 'Received' ? 'Preparing' : 'Ready';
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '#${order.number}',
+                                      style: const TextStyle(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppTheme.navy,
+                                      ),
+                                    ),
+                                  ),
+                                  _StatusPill(
+                                    label: order.status,
+                                    color: ready
+                                        ? AppTheme.emerald
+                                        : AppTheme.amber,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${order.itemCount} × ${order.itemName}',
+                                    ),
+                                  ),
+                                  Text(
+                                    order.pickupTime,
+                                    style: const TextStyle(color: AppTheme.muted),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              SizedBox(
+                                width: double.infinity,
+                                child: ElevatedButton(
+                                  onPressed: ready
+                                      ? null
+                                      : () => _updateStatus(order, nextStatus),
+                                  child: Text(
+                                    ready
+                                        ? 'Ready'
+                                        : nextStatus == 'Preparing'
+                                        ? 'Start Preparing'
+                                        : 'Mark Ready',
+                                  ),
                                 ),
                               ),
-                            ),
-                            _StatusPill(
-                              label: order.status,
-                              color: ready ? AppTheme.emerald : AppTheme.amber,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(child: Text('${order.itemCount} Items')),
-                            Text(
-                              order.pickupTime,
-                              style: const TextStyle(color: AppTheme.muted),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton(
-                            onPressed: ready ? null : () => _markReady(index),
-                            child: Text(ready ? 'Ready' : 'Mark Ready'),
+                            ],
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            }),
+                      ),
+                    );
+                  }).toList(),
+                );
+              },
+            ),
             const SizedBox(height: 14),
             Text(
               'Menu Stock Control',
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 10),
-            Card(
-              child: Column(
-                children: _stock.entries.map((entry) {
-                  return SwitchListTile(
-                    title: Text(entry.key),
-                    subtitle: Text(entry.value ? 'In Stock' : 'Out of Stock'),
-                    value: entry.value,
-                    activeThumbColor: AppTheme.emerald,
-                    onChanged: (value) => setState(() {
-                      _stock[entry.key] = value;
-                    }),
+            StreamBuilder<List<FoodItem>>(
+              stream: _menuItems,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return _StreamError(
+                    message: 'Unable to load stock: ${snapshot.error}',
                   );
-                }).toList(),
-              ),
+                }
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final items = snapshot.data!;
+                if (items.isEmpty) {
+                  return const _EmptySection(message: 'No menu items found.');
+                }
+                return Card(
+                  child: Column(
+                    children: items.map((item) {
+                      final isUpdating = _updatingStock.contains(item.id);
+                      return SwitchListTile(
+                        title: Text(item.name),
+                        subtitle: Text(
+                          item.inStock ? 'In Stock' : 'Out of Stock',
+                        ),
+                        value: item.inStock,
+                        activeThumbColor: AppTheme.emerald,
+                        onChanged: isUpdating
+                            ? null
+                            : (value) => _toggleStock(item, value),
+                        secondary: isUpdating
+                            ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : null,
+                      );
+                    }).toList(),
+                  ),
+                );
+              },
             ),
           ],
         ),
@@ -152,6 +239,30 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
       bottomNavigationBar: const BottomNavBar(selectedIndex: 0, vendor: true),
     );
   }
+}
+
+class _EmptySection extends StatelessWidget {
+  const _EmptySection({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(18),
+    child: Center(child: Text(message)),
+  );
+}
+
+class _StreamError extends StatelessWidget {
+  const _StreamError({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(12),
+    child: Text(message, style: const TextStyle(color: AppTheme.muted)),
+  );
 }
 
 class _StatusPill extends StatelessWidget {

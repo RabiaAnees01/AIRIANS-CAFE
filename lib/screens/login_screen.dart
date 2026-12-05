@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/cafeteria_service.dart';
 import '../theme/app_theme.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -12,27 +13,38 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
-  final _rollNumber = TextEditingController();
   final _password = TextEditingController();
-  String _role = 'Student';
   bool _obscurePassword = true;
+  bool _isLoading = false;
 
   @override
   void dispose() {
     _email.dispose();
-    _rollNumber.dispose();
     _password.dispose();
     super.dispose();
   }
 
-  void _login() {
+  Future<void> _login() async {
     if (!_formKey.currentState!.validate()) return;
-    final route = switch (_role) {
-      'Vendor' => '/vendor',
-      'Admin' => '/admin-alerts',
-      _ => '/home',
-    };
-    Navigator.pushReplacementNamed(context, route);
+    setState(() => _isLoading = true);
+    String? route;
+    String? errorMessage;
+    try {
+      route = await CafeteriaService.instance.signIn(
+        email: _email.text,
+        password: _password.text,
+      );
+    } catch (error) {
+      errorMessage = 'Unable to sign in: $error';
+    }
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+    if (errorMessage != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorMessage)));
+      return;
+    }
+    Navigator.pushReplacementNamed(context, route!);
   }
 
   @override
@@ -89,11 +101,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
                     const SizedBox(height: 16),
-                    _RoleSelector(
-                      selected: _role,
-                      onSelected: (role) => setState(() => _role = role),
-                    ),
-                    const SizedBox(height: 18),
                     TextFormField(
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
@@ -101,21 +108,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         labelText: 'University Email',
                         prefixIcon: Icon(Icons.email_outlined),
                       ),
-                      validator: (value) => value == null || !value.contains('@')
+                      validator: (value) =>
+                          value == null || !value.contains('@')
                           ? 'Enter a valid university email'
                           : null,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _rollNumber,
-                      decoration: const InputDecoration(
-                        labelText: 'Roll Number',
-                        prefixIcon: Icon(Icons.badge_outlined),
-                      ),
-                      validator: (value) =>
-                          value == null || value.trim().isEmpty
-                              ? 'Enter your roll number'
-                              : null,
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
@@ -141,8 +137,17 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 22),
                     ElevatedButton(
-                      onPressed: _login,
-                      child: const Text('Login'),
+                      onPressed: _isLoading ? null : _login,
+                      child: _isLoading
+                          ? const SizedBox(
+                              height: 22,
+                              width: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text('Login'),
                     ),
                     const SizedBox(height: 18),
                     TextButton(
@@ -158,29 +163,4 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
-}
-
-class _RoleSelector extends StatelessWidget {
-  const _RoleSelector({required this.selected, required this.onSelected});
-
-  final String selected;
-  final ValueChanged<String> onSelected;
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    children: ['Student', 'Vendor', 'Admin'].map((role) {
-      final active = selected == role;
-      return ChoiceChip(
-        label: Text(role),
-        selected: active,
-        selectedColor: AppTheme.navy,
-        labelStyle: TextStyle(
-          color: active ? Colors.white : AppTheme.ink,
-          fontWeight: FontWeight.w600,
-        ),
-        onSelected: (_) => onSelected(role),
-      );
-    }).toList(),
-  );
 }

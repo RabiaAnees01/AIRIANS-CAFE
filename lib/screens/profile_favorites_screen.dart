@@ -1,17 +1,49 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/food_item.dart';
+import '../services/cafeteria_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav_bar.dart';
 
-class ProfileFavoritesScreen extends StatelessWidget {
+class ProfileFavoritesScreen extends StatefulWidget {
   const ProfileFavoritesScreen({super.key});
 
-  void _reorder(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Pizza added to your order!')),
-    );
-    Navigator.pushNamed(context, '/track-order');
+  @override
+  State<ProfileFavoritesScreen> createState() => _ProfileFavoritesScreenState();
+}
+
+class _ProfileFavoritesScreenState extends State<ProfileFavoritesScreen> {
+  final _service = CafeteriaService.instance;
+  late final Future<Map<String, dynamic>> _profile = _service
+      .getCurrentUserProfile();
+  bool _isOrdering = false;
+
+  Future<void> _reorder() async {
+    setState(() => _isOrdering = true);
+    String? orderId;
+    String? errorMessage;
+    try {
+      final profile = await _profile;
+      orderId = await _service.createOrder(
+        itemName: FoodItem.pizza.name,
+        itemCount: 1,
+        total: FoodItem.pizza.price,
+        pickupTime: '11:30 AM Break',
+        rollNumber: profile['rollNumber'] as String? ?? '',
+        spiceLevel: 'Medium',
+        addOns: const [],
+      );
+    } catch (error) {
+      errorMessage = 'Unable to reorder: $error';
+    }
+    if (!mounted) return;
+    setState(() => _isOrdering = false);
+    if (errorMessage != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorMessage)));
+      return;
+    }
+    Navigator.pushNamed(context, '/track-order', arguments: orderId);
   }
 
   @override
@@ -51,30 +83,40 @@ class ProfileFavoritesScreen extends StatelessWidget {
                     const CircleAvatar(
                       radius: 30,
                       backgroundColor: AppTheme.background,
-                      child: Icon(
-                        Icons.person,
-                        color: AppTheme.navy,
-                        size: 34,
-                      ),
+                      child: Icon(Icons.person, color: AppTheme.navy, size: 34),
                     ),
                     const SizedBox(width: 14),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Rabia Anees',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          SizedBox(height: 4),
-                          Text(
-                            'Roll No: 243746',
-                            style: TextStyle(color: AppTheme.muted),
-                          ),
-                        ],
+                    Expanded(
+                      child: FutureBuilder<Map<String, dynamic>>(
+                        future: _profile,
+                        builder: (context, snapshot) {
+                          if (snapshot.hasError) {
+                            return Text(
+                              'Unable to load profile: ${snapshot.error}',
+                              style: const TextStyle(color: AppTheme.muted),
+                            );
+                          }
+                          if (!snapshot.hasData) {
+                            return const LinearProgressIndicator();
+                          }
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                snapshot.data!['name'] as String? ?? 'User',
+                                style: const TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Roll No: ${snapshot.data!['rollNumber'] as String? ?? 'Not set'}',
+                                style: const TextStyle(color: AppTheme.muted),
+                              ),
+                            ],
+                          );
+                        },
                       ),
                     ),
                     Container(
@@ -161,9 +203,11 @@ class ProfileFavoritesScreen extends StatelessWidget {
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
-                        onPressed: () => _reorder(context),
+                        onPressed: _isOrdering ? null : _reorder,
                         icon: const Icon(Icons.replay, size: 18),
-                        label: const Text('1-Tap Reorder'),
+                        label: _isOrdering
+                            ? const Text('Placing order...')
+                            : const Text('1-Tap Reorder'),
                       ),
                     ),
                   ],
@@ -192,9 +236,7 @@ class _FavoriteCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(
-                child: Icon(item.icon, color: AppTheme.navy, size: 30),
-              ),
+              Expanded(child: Icon(item.icon, color: AppTheme.navy, size: 30)),
               const Icon(Icons.favorite, color: AppTheme.amber, size: 19),
             ],
           ),

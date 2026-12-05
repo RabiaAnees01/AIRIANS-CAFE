@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/cafeteria_service.dart';
 import '../theme/app_theme.dart';
 
 class SignupScreen extends StatefulWidget {
@@ -17,6 +18,7 @@ class _SignupScreenState extends State<SignupScreen> {
   final _password = TextEditingController();
   String _role = 'Student';
   bool _obscurePassword = true;
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -25,6 +27,32 @@ class _SignupScreenState extends State<SignupScreen> {
     _email.dispose();
     _password.dispose();
     super.dispose();
+  }
+
+  Future<void> _register() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _isLoading = true);
+    String? errorMessage;
+    String? route;
+    try {
+      route = await CafeteriaService.instance.createAccount(
+        name: _name.text,
+        rollNumber: _rollNumber.text,
+        email: _email.text,
+        password: _password.text,
+        role: _role,
+      );
+    } catch (error) {
+      errorMessage = 'Unable to create account: $error';
+    }
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+    if (errorMessage != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorMessage)));
+      return;
+    }
+    Navigator.pushNamedAndRemoveUntil(context, route!, (_) => false);
   }
 
   @override
@@ -49,7 +77,11 @@ class _SignupScreenState extends State<SignupScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(Icons.restaurant, color: AppTheme.navy, size: 46),
+                    const Icon(
+                      Icons.restaurant,
+                      color: AppTheme.navy,
+                      size: 46,
+                    ),
                     const SizedBox(height: 8),
                     Text(
                       'AUMC Cafeteria',
@@ -88,8 +120,8 @@ class _SignupScreenState extends State<SignupScreen> {
                       ),
                       validator: (value) =>
                           value == null || value.trim().isEmpty
-                              ? 'Enter your full name'
-                              : null,
+                          ? 'Enter your full name'
+                          : null,
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
@@ -100,8 +132,8 @@ class _SignupScreenState extends State<SignupScreen> {
                       ),
                       validator: (value) =>
                           value == null || value.trim().isEmpty
-                              ? 'Enter your roll number'
-                              : null,
+                          ? 'Enter your roll number'
+                          : null,
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
@@ -111,7 +143,8 @@ class _SignupScreenState extends State<SignupScreen> {
                         labelText: 'AU Email',
                         prefixIcon: Icon(Icons.email_outlined),
                       ),
-                      validator: (value) => value == null || !value.contains('@')
+                      validator: (value) =>
+                          value == null || !value.contains('@')
                           ? 'Enter a valid AU email'
                           : null,
                     ),
@@ -139,22 +172,22 @@ class _SignupScreenState extends State<SignupScreen> {
                     ),
                     const SizedBox(height: 20),
                     ElevatedButton(
-                      onPressed: () {
-                        if (!_formKey.currentState!.validate()) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Account registered successfully!'),
-                          ),
-                        );
-                      },
-                      child: const Text('Register Account'),
+                      onPressed: _isLoading ? null : _register,
+                      child: _isLoading
+                          ? const SizedBox(
+                              height: 22,
+                              width: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text('Register Account'),
                     ),
                     const SizedBox(height: 12),
                     TextButton(
-                      onPressed: () => Navigator.pushReplacementNamed(
-                        context,
-                        '/login',
-                      ),
+                      onPressed: () =>
+                          Navigator.pushReplacementNamed(context, '/login'),
                       child: const Text('Already have an account? Login'),
                     ),
                   ],

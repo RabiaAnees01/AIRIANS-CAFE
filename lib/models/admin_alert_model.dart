@@ -1,29 +1,33 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class AdminAlertModel {
   const AdminAlertModel({
+    required this.id,
     required this.title,
     required this.time,
     required this.message,
   });
 
+  final String id;
   final String title;
   final String time;
   final String message;
 
-  static const List<AdminAlertModel> samples = [
-    AdminAlertModel(
-      title: 'Price Violation Detected',
-      time: '2m ago',
-      message: 'Pizza price is Rs. 550 (Official: Rs. 450)',
-    ),
-    AdminAlertModel(
-      title: 'Unapproved Item',
-      time: '5m ago',
-      message: '"Extra Cheese Pizza" not in approved menu.',
-    ),
-    AdminAlertModel(
-      title: 'High Stock Alert',
-      time: '10m ago',
-      message: 'Cold Drink stock is low (Only 2 left)',
-    ),
-  ];
+  factory AdminAlertModel.fromMap(String id, Map<String, dynamic> data) {
+    final createdAt = data['createdAt'];
+    final timestamp = switch (createdAt) {
+      Timestamp value => value.toDate(),
+      DateTime value => value,
+      _ => null,
+    };
+    final time = timestamp == null
+        ? 'Just now'
+        : timestamp.toLocal().toString().substring(0, 16);
+    return AdminAlertModel(
+      id: id,
+      title: data['title'] as String? ?? 'Alert',
+      time: time,
+      message: data['message'] as String? ?? '',
+    );
+  }
 }

@@ -1,28 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/order_model.dart';
+import '../services/cafeteria_service.dart';
 import '../theme/app_theme.dart';
 
-class TrackOrderScreen extends StatefulWidget {
+class TrackOrderScreen extends StatelessWidget {
   const TrackOrderScreen({super.key});
 
-  @override
-  State<TrackOrderScreen> createState() => _TrackOrderScreenState();
-}
-
-class _TrackOrderScreenState extends State<TrackOrderScreen> {
-  int _currentStep = 1;
   static const _steps = ['Received', 'Preparing', 'Ready'];
 
   @override
   Widget build(BuildContext context) {
-    final statusMessage = switch (_currentStep) {
-      0 => 'Your Order Has Been Received!',
-      2 => 'Your Order is Ready!',
-      _ => 'Your Order is Being Prepared!',
-    };
-    final instruction = _currentStep == 2
-        ? 'Please collect your order at the counter.'
-        : 'Please wait for your QR token at the counter.';
+    final orderId = ModalRoute.of(context)?.settings.arguments;
+    final stream = orderId is String
+        ? CafeteriaService.instance.watchOrder(orderId)
+        : CafeteriaService.instance.watchLatestOrderForCurrentUser();
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -33,130 +25,174 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
         title: const Text('Track Order'),
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          children: [
-            Row(
-              children: List.generate(_steps.length, (index) {
-                final active = index <= _currentStep;
-                return Expanded(
-                  child: InkWell(
-                    onTap: () => setState(() => _currentStep = index),
-                    borderRadius: BorderRadius.circular(12),
+        child: StreamBuilder<OrderModel?>(
+          stream: stream,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text('Unable to track order: ${snapshot.error}'),
+                ),
+              );
+            }
+            if (!snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final order = snapshot.data;
+            if (order == null) {
+              return const Center(child: Text('You have no active orders.'));
+            }
+
+            final currentStep = _steps
+                .indexOf(order.status)
+                .clamp(0, _steps.length - 1);
+            final statusMessage = switch (order.status) {
+              'Received' => 'Your Order Has Been Received!',
+              'Ready' => 'Your Order is Ready!',
+              _ => 'Your Order is Being Prepared!',
+            };
+            final instruction = order.status == 'Ready'
+                ? 'Please collect your order at the counter.'
+                : 'Please wait for your order to be prepared.';
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              children: [
+                Row(
+                  children: List.generate(_steps.length, (index) {
+                    final active = index <= currentStep;
+                    return Expanded(
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              if (index > 0)
+                                Expanded(
+                                  child: Container(
+                                    height: 3,
+                                    color: index <= currentStep
+                                        ? AppTheme.emerald
+                                        : AppTheme.border,
+                                  ),
+                                ),
+                              CircleAvatar(
+                                radius: 16,
+                                backgroundColor: active
+                                    ? AppTheme.emerald
+                                    : AppTheme.border,
+                                child: Icon(
+                                  index < currentStep
+                                      ? Icons.check
+                                      : Icons.circle,
+                                  size: index < currentStep ? 18 : 10,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              if (index < _steps.length - 1)
+                                Expanded(
+                                  child: Container(
+                                    height: 3,
+                                    color: index < currentStep
+                                        ? AppTheme.emerald
+                                        : AppTheme.border,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _steps[index],
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: active ? AppTheme.navy : AppTheme.muted,
+                              fontWeight: index == currentStep
+                                  ? FontWeight.w700
+                                  : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ),
+                const SizedBox(height: 30),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(22),
                     child: Column(
                       children: [
-                        Row(
-                          children: [
-                            if (index > 0)
-                              Expanded(
-                                child: Container(
-                                  height: 3,
-                                  color: index <= _currentStep
-                                      ? AppTheme.emerald
-                                      : AppTheme.border,
-                                ),
-                              ),
-                            CircleAvatar(
-                              radius: 16,
-                              backgroundColor:
-                                  active ? AppTheme.emerald : AppTheme.border,
-                              child: Icon(
-                                index < _currentStep
-                                    ? Icons.check
-                                    : Icons.circle,
-                                size: index < _currentStep ? 18 : 10,
-                                color: Colors.white,
-                              ),
-                            ),
-                            if (index < _steps.length - 1)
-                              Expanded(
-                                child: Container(
-                                  height: 3,
-                                  color: index < _currentStep
-                                      ? AppTheme.emerald
-                                      : AppTheme.border,
-                                ),
-                              ),
-                          ],
+                        CircleAvatar(
+                          radius: 30,
+                          backgroundColor: order.status == 'Ready'
+                              ? const Color(0xFFE7F8F1)
+                              : AppTheme.background,
+                          child: Icon(
+                            order.status == 'Ready'
+                                ? Icons.check
+                                : Icons.receipt_long_outlined,
+                            color: order.status == 'Ready'
+                                ? AppTheme.emerald
+                                : AppTheme.navy,
+                            size: 34,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          statusMessage,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleLarge,
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          _steps[index],
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: active ? AppTheme.navy : AppTheme.muted,
-                            fontWeight:
-                                index == _currentStep ? FontWeight.w700 : null,
+                          '${order.itemName} • Rs. ${order.total}',
+                          style: const TextStyle(color: AppTheme.muted),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          instruction,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: AppTheme.muted),
+                        ),
+                        const SizedBox(height: 22),
+                        Container(
+                          width: 194,
+                          height: 194,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            border: Border.all(color: AppTheme.border),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const CustomPaint(painter: _TokenQrPainter()),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          'Token #${order.token}',
+                          style: const TextStyle(
+                            color: AppTheme.navy,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ],
                     ),
                   ),
-                );
-              }),
-            ),
-            const SizedBox(height: 30),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(22),
-                child: Column(
-                  children: [
-                    const CircleAvatar(
-                      radius: 30,
-                      backgroundColor: Color(0xFFE7F8F1),
-                      child: Icon(
-                        Icons.check,
-                        color: AppTheme.emerald,
-                        size: 34,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      statusMessage,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      instruction,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: AppTheme.muted),
-                    ),
-                    const SizedBox(height: 22),
-                    Container(
-                      width: 194,
-                      height: 194,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        border: Border.all(color: AppTheme.border),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const CustomPaint(painter: _TokenQrPainter()),
-                    ),
-                    const SizedBox(height: 14),
-                    const Text(
-                      'Token #AUMC2487',
-                      style: TextStyle(
-                        color: AppTheme.navy,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
                 ),
-              ),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.navy,
-              ),
-              onPressed: () =>
-                  Navigator.pushNamedAndRemoveUntil(context, '/home', (_) => false),
-              child: const Text('Back to Home'),
-            ),
-          ],
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.navy,
+                  ),
+                  onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                    context,
+                    '/home',
+                    (_) => false,
+                  ),
+                  child: const Text('Back to Home'),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -180,7 +216,8 @@ class _TokenQrPainter extends CustomPainter {
           if (inFinder(x, y, origin.$1, origin.$2)) {
             final fx = x - origin.$1;
             final fy = y - origin.$2;
-            filled = fx == 0 ||
+            filled =
+                fx == 0 ||
                 fx == 6 ||
                 fy == 0 ||
                 fy == 6 ||
@@ -188,10 +225,7 @@ class _TokenQrPainter extends CustomPainter {
           }
         }
         if (filled) {
-          canvas.drawRect(
-            Rect.fromLTWH(x * cell, y * cell, cell, cell),
-            paint,
-          );
+          canvas.drawRect(Rect.fromLTWH(x * cell, y * cell, cell, cell), paint);
         }
       }
     }

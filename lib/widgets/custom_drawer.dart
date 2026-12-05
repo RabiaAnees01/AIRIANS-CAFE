@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/cafeteria_service.dart';
 import '../theme/app_theme.dart';
 
 class CustomDrawer extends StatelessWidget {
@@ -114,8 +115,25 @@ class CustomDrawer extends StatelessWidget {
               child: SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  onPressed: () =>
-                      Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false),
+                  onPressed: () async {
+                    try {
+                      await CafeteriaService.instance.signOut();
+                    } catch (error) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Unable to log out: $error')),
+                        );
+                      }
+                      return;
+                    }
+                    if (context.mounted) {
+                      Navigator.pushNamedAndRemoveUntil(
+                        context,
+                        '/login',
+                        (_) => false,
+                      );
+                    }
+                  },
                   icon: const Icon(Icons.logout),
                   label: const Text('Logout'),
                 ),
