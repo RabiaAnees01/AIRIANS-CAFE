@@ -217,7 +217,8 @@ class _VendorOrdersScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _OrderListTile(order: order),
-                      if (order.status != 'Ready') ...[
+                      if (order.status != 'Ready' &&
+                          order.status != 'Payment Pending') ...[
                         const SizedBox(height: 10),
                         ElevatedButton(
                           onPressed: () => _advanceOrder(context, order),
@@ -278,28 +279,57 @@ class _OrderDetailsScreen extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 24),
-                  for (var index = 0; index < _steps.length; index++)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: CircleAvatar(
-                        backgroundColor: index <= step
-                            ? AppTheme.emerald
-                            : AppTheme.border,
-                        child: Icon(
-                          index < step ? Icons.check : Icons.circle,
-                          size: index < step ? 18 : 10,
-                          color: Colors.white,
-                        ),
-                      ),
-                      title: Text(_steps[index]),
-                      trailing: index == step
-                          ? const Icon(
-                              Icons.radio_button_checked,
-                              color: AppTheme.emerald,
-                            )
-                          : null,
+                  const SizedBox(height: 10),
+                  Text(
+                    'Payment: ${order.paymentMethod} • ${order.paymentStatus}',
+                    style: TextStyle(
+                      color: order.paymentStatus == 'Paid'
+                          ? AppTheme.emerald
+                          : AppTheme.muted,
+                      fontWeight: FontWeight.w600,
                     ),
+                  ),
+                  if (order.transactionId != null)
+                    Text(
+                      'Transaction: ${order.transactionId}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: AppTheme.muted,
+                        fontSize: 12,
+                      ),
+                    ),
+                  if (order.status == 'Payment Pending')
+                    const Padding(
+                      padding: EdgeInsets.only(top: 12),
+                      child: Text(
+                        'Payment is pending. Your order will be sent to the vendor after payment is confirmed.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: AppTheme.amber),
+                      ),
+                    ),
+                  const SizedBox(height: 24),
+                  if (order.status != 'Payment Pending')
+                    for (var index = 0; index < _steps.length; index++)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: CircleAvatar(
+                          backgroundColor: index <= step
+                              ? AppTheme.emerald
+                              : AppTheme.border,
+                          child: Icon(
+                            index < step ? Icons.check : Icons.circle,
+                            size: index < step ? 18 : 10,
+                            color: Colors.white,
+                          ),
+                        ),
+                        title: Text(_steps[index]),
+                        trailing: index == step
+                            ? const Icon(
+                                Icons.radio_button_checked,
+                                color: AppTheme.emerald,
+                              )
+                            : null,
+                      ),
                 ],
               ),
             ),
@@ -338,7 +368,8 @@ class _OrderListTile extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
     ),
     subtitle: Text(
-      '${order.itemCount} item(s) • ${order.status} • ${order.pickupTime}',
+      '${order.itemCount} item(s) • ${order.status} • ${order.pickupTime}\n'
+      '${order.paymentMethod} • ${order.paymentStatus}',
     ),
     trailing: onTap == null
         ? Text('Rs. ${order.total}')

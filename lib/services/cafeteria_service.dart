@@ -536,6 +536,8 @@ class CafeteriaService {
         .map((orders) => orders.isEmpty ? null : orders.first);
   }
 
+  String newOrderId() => _firestore.collection('orders').doc().id;
+
   Stream<List<OrderModel>> get allOrders {
     final user = currentUser;
     if (user == null) {
@@ -568,6 +570,9 @@ class CafeteriaService {
     required String rollNumber,
     required String spiceLevel,
     required List<String> addOns,
+    String paymentMethod = 'Cash',
+    String? orderId,
+    int? expectedTotal,
   }) async {
     final user = currentUser;
     if (user == null) {
@@ -576,7 +581,13 @@ class CafeteriaService {
     if (await getCurrentUserRole() != 'student') {
       throw StateError('Only student accounts can place orders.');
     }
-
+    if (!const ['Cash', 'JazzCash', 'Bank'].contains(paymentMethod)) {
+      throw ArgumentError.value(
+        paymentMethod,
+        'paymentMethod',
+        'Unsupported payment method',
+      );
+    }
     final item = await _firestore.collection('menu_items').doc(itemId).get();
     final itemData = item.data();
     if (!item.exists || itemData == null) {
@@ -603,8 +614,15 @@ class CafeteriaService {
                 .where((addOn) => addOn == 'Extra Cheese' || addOn == 'Drink')
                 .length *
             50;
+    if (expectedTotal != null && orderTotal != expectedTotal) {
+      throw StateError(
+        'The menu price changed. Review your order before paying again.',
+      );
+    }
     final currentName = itemData['name'] as String? ?? itemName;
-    final reference = _firestore.collection('orders').doc();
+    final reference = orderId == null
+        ? _firestore.collection('orders').doc()
+        : _firestore.collection('orders').doc(orderId);
     final token = 'AUMC${reference.id.substring(0, 6).toUpperCase()}';
     await reference.set({
       'userId': user.uid,
@@ -618,11 +636,72 @@ class CafeteriaService {
       'rollNumber': rollNumber.trim(),
       'spiceLevel': spiceLevel,
       'addOns': addOns,
-      'status': 'Received',
+      'status': paymentMethod == 'Cash' ? 'Received' : 'Payment Pending',
+      'paymentMethod': paymentMethod,
+      'paymentStatus': 'Pending',
+      'transactionId': null,
+      'paidAt': null,
       'token': token,
       'createdAt': FieldValue.serverTimestamp(),
     });
     return reference.id;
+  }
+
+  Future<void> updateOrderPayment({
+    required String orderId,
+    required String paymentMethod,
+    required String paymentStatus,
+    String? transactionId,
+  }) async {
+    final user = currentUser;
+    if (user == null || await getCurrentUserRole() != 'student') {
+      throw StateError('Only signed-in students can update order payments.');
+    }
+    if (!const ['Cash', 'JazzCash', 'Bank'].contains(paymentMethod)) {
+      throw ArgumentError.value(
+        paymentMethod,
+        'paymentMethod',
+        'Unsupported payment method',
+      );
+    }
+    if (!const ['Paid', 'Pending'].contains(paymentStatus)) {
+      throw ArgumentError.value(
+        paymentStatus,
+        'paymentStatus',
+        'Unsupported payment status',
+      );
+    }
+    if (paymentStatus == 'Paid' &&
+        (transactionId == null || transactionId.trim().isEmpty)) {
+      throw ArgumentError.value(
+        transactionId,
+        'transactionId',
+        'A transaction ID is required for paid orders',
+      );
+    }
+    if (paymentStatus == 'Paid' && paymentMethod == 'Cash') {
+      throw ArgumentError.value(
+        paymentMethod,
+        'paymentMethod',
+        'Cash payments are marked paid at pickup.',
+      );
+    }
+
+    final reference = _firestore.collection('orders').doc(orderId);
+    final snapshot = await reference.get();
+    if (!snapshot.exists || snapshot.data()?['userId'] != user.uid) {
+      throw StateError('This order is not available for your account.');
+    }
+    await reference.update({
+      'paymentMethod': paymentMethod,
+      'paymentStatus': paymentStatus,
+      'transactionId': paymentStatus == 'Paid' ? transactionId : null,
+      'paidAt': paymentStatus == 'Paid' ? FieldValue.serverTimestamp() : null,
+      'status': paymentStatus == 'Paid' || paymentMethod == 'Cash'
+          ? 'Received'
+          : 'Payment Pending',
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
   }
 
   Future<void> updateOrderStatus(String orderId, String status) async {

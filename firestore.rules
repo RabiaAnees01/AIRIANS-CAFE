@@ -86,14 +86,56 @@ service cloud.firestore {
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.vendorId
           == get(/databases/$(database)/documents/menu_items/$(request.resource.data.itemId)).data.ownerVendorId
-        && request.resource.data.status == 'Received';
-      allow update: if isAdmin() || (
-        isVendor()
-        && resource.data.vendorId == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['status', 'updatedAt'])
-        && request.resource.data.status in ['Received', 'Preparing', 'Ready']
-      );
+        && request.resource.data.paymentMethod in ['Cash', 'JazzCash', 'Bank']
+        && request.resource.data.paymentStatus == 'Pending'
+        && request.resource.data.transactionId == null
+        && request.resource.data.paidAt == null
+        && (
+          (request.resource.data.paymentMethod == 'Cash'
+            && request.resource.data.status == 'Received')
+          || (request.resource.data.paymentMethod in ['JazzCash', 'Bank']
+            && request.resource.data.status == 'Payment Pending')
+        );
+      allow update: if isAdmin()
+        || (
+          isVendor()
+          && resource.data.vendorId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'updatedAt'])
+          && request.resource.data.status in ['Received', 'Preparing', 'Ready']
+        )
+        || (
+          isStudent()
+          && resource.data.userId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly([
+              'paymentMethod',
+              'paymentStatus',
+              'transactionId',
+              'paidAt',
+              'status',
+              'updatedAt'
+            ])
+          && request.resource.data.paymentMethod in ['Cash', 'JazzCash', 'Bank']
+          && request.resource.data.paymentStatus in ['Paid', 'Pending']
+          && (
+            (request.resource.data.paymentStatus == 'Pending'
+              && request.resource.data.transactionId == null
+              && request.resource.data.paidAt == null
+              && (
+                (request.resource.data.paymentMethod == 'Cash'
+                  && request.resource.data.status == 'Received')
+                || (request.resource.data.paymentMethod in ['JazzCash', 'Bank']
+                  && request.resource.data.status == 'Payment Pending')
+              ))
+            || (request.resource.data.paymentStatus == 'Paid'
+              && request.resource.data.paymentMethod in ['JazzCash', 'Bank']
+              && request.resource.data.transactionId is string
+              && request.resource.data.transactionId.size() > 0
+              && request.resource.data.paidAt is timestamp
+              && request.resource.data.status == 'Received')
+          )
+        );
       allow delete: if isAdmin();
     }
 

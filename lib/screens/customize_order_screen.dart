@@ -4,6 +4,7 @@ import '../models/food_item.dart';
 import '../services/cafeteria_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/food_item_image.dart';
+import 'payment_screen.dart';
 
 class CustomizeOrderScreen extends StatefulWidget {
   const CustomizeOrderScreen({required this.item, super.key});
@@ -21,7 +22,6 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
   String _breakSlot = '11:30 AM Break';
   bool _extraCheese = false;
   bool _drink = false;
-  bool _isSaving = false;
   bool _isLoadingProfile = true;
   bool _isStudentRole = false;
 
@@ -104,11 +104,10 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
       ),
     );
     if (!mounted || confirmed != true) return;
-    setState(() => _isSaving = true);
-    String? orderId;
-    String? errorMessage;
-    try {
-      orderId = await CafeteriaService.instance.createOrder(
+    Navigator.pushNamed(
+      context,
+      '/payment',
+      arguments: PaymentCheckout(
         itemId: item.id,
         itemName: item.name,
         itemCount: 1 + (_drink ? 1 : 0),
@@ -116,21 +115,9 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
         rollNumber: _rollNumber.text,
         spiceLevel: _spiceLevel,
         addOns: [if (_extraCheese) 'Extra Cheese', if (_drink) 'Drink'],
-      );
-    } catch (error) {
-      errorMessage =
-          'Unable to place order: ${CafeteriaService.friendlyError(error)}';
-    }
-    if (!mounted) return;
-    setState(() => _isSaving = false);
-    if (errorMessage != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(errorMessage)));
-      return;
-    }
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Pre-order confirmed!')));
-    Navigator.pushReplacementNamed(context, '/track-order', arguments: orderId);
+        total: total,
+      ),
+    );
   }
 
   @override
@@ -313,28 +300,18 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
               ),
               ElevatedButton(
                 onPressed:
-                    _isSaving ||
-                        _isLoadingProfile ||
+                    _isLoadingProfile ||
                         !_isStudentRole ||
                         !item.isOrderable
                     ? null
                     : () => _confirmOrder(item),
-                child: _isSaving
-                    ? const SizedBox(
-                        height: 22,
-                        width: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Text(
-                        item.isOrderable
-                            ? 'Confirm Pre-Order'
-                            : item.ownerVendorId == null
-                            ? 'Vendor Setup Needed'
-                            : 'Out of Stock',
-                      ),
+                child: Text(
+                  item.isOrderable
+                      ? 'Confirm Pre-Order'
+                      : item.ownerVendorId == null
+                      ? 'Vendor Setup Needed'
+                      : 'Out of Stock',
+                ),
               ),
             ],
           ),

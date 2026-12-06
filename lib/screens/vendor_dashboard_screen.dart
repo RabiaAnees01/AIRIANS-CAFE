@@ -198,6 +198,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                 return Column(
                   children: orders.map((order) {
                     final ready = order.status == 'Ready';
+                    final awaitingPayment = order.status == 'Payment Pending';
                     final nextStatus = order.status == 'Received'
                         ? 'Preparing'
                         : 'Ready';
@@ -229,6 +230,17 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                                 ],
                               ),
                               const SizedBox(height: 8),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: _StatusPill(
+                                  label:
+                                      '${order.paymentMethod} • ${order.paymentStatus}',
+                                  color: order.paymentStatus == 'Paid'
+                                      ? AppTheme.emerald
+                                      : AppTheme.amber,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
                               Row(
                                 children: [
                                   Expanded(
@@ -245,21 +257,31 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                                 ],
                               ),
                               const SizedBox(height: 12),
-                              SizedBox(
-                                width: double.infinity,
-                                child: ElevatedButton(
-                                  onPressed: ready
-                                      ? null
-                                      : () => _updateStatus(order, nextStatus),
+                              if (awaitingPayment)
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 12),
                                   child: Text(
-                                    ready
-                                        ? 'Ready'
-                                        : nextStatus == 'Preparing'
-                                        ? 'Start Preparing'
-                                        : 'Mark Ready',
+                                    'Order will be available after payment.',
+                                    style: TextStyle(color: AppTheme.muted),
+                                  ),
+                                )
+                              else
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: ElevatedButton(
+                                    onPressed: ready
+                                        ? null
+                                        : () =>
+                                              _updateStatus(order, nextStatus),
+                                    child: Text(
+                                      ready
+                                          ? 'Ready'
+                                          : nextStatus == 'Preparing'
+                                          ? 'Start Preparing'
+                                          : 'Mark Ready',
+                                    ),
                                   ),
                                 ),
-                              ),
                             ],
                           ),
                         ),

@@ -14,6 +14,10 @@ class OrderModel {
     this.vendorId,
     this.rollNumber = '',
     this.createdAt,
+    this.paymentMethod = 'Cash',
+    this.paymentStatus = 'Pending',
+    this.transactionId,
+    this.paidAt,
   });
 
   final String id;
@@ -28,12 +32,15 @@ class OrderModel {
   final String? vendorId;
   final String rollNumber;
   final DateTime? createdAt;
+  final String paymentMethod;
+  final String paymentStatus;
+  final String? transactionId;
+  final DateTime? paidAt;
 
   factory OrderModel.fromMap(String id, Map<String, dynamic> data) {
-    final createdAtValue = data['createdAt'];
-    final createdAt = switch (createdAtValue) {
-      Timestamp value => value.toDate(),
-      DateTime value => value,
+    DateTime? dateFrom(Object? value) => switch (value) {
+      Timestamp timestamp => timestamp.toDate(),
+      DateTime date => date,
       _ => null,
     };
     return OrderModel(
@@ -48,7 +55,11 @@ class OrderModel {
       userId: data['userId'] as String?,
       vendorId: data['vendorId'] as String?,
       rollNumber: data['rollNumber'] as String? ?? '',
-      createdAt: createdAt,
+      createdAt: dateFrom(data['createdAt']),
+      paymentMethod: data['paymentMethod'] as String? ?? 'Cash',
+      paymentStatus: data['paymentStatus'] as String? ?? 'Pending',
+      transactionId: data['transactionId'] as String?,
+      paidAt: dateFrom(data['paidAt']),
     );
   }
 }

@@ -8,6 +8,7 @@ import 'screens/favorites_screen.dart';
 import 'screens/home_menu_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/notifications_screen.dart';
+import 'screens/payment_screen.dart';
 import 'screens/profile_favorites_screen.dart';
 import 'screens/signup_screen.dart';
 import 'screens/track_order_screen.dart';
@@ -63,6 +64,18 @@ class AumcCafeteriaApp extends StatelessWidget {
               builder: (_) => CustomizeOrderScreen(
                 item: item is FoodItem ? item : FoodItem.pizza,
               ),
+              settings: settings,
+            );
+          case '/payment':
+            final checkout = settings.arguments;
+            if (checkout is! PaymentCheckout) {
+              return MaterialPageRoute<void>(
+                builder: (_) => const LoginScreen(),
+                settings: settings,
+              );
+            }
+            return MaterialPageRoute<void>(
+              builder: (_) => PaymentScreen(checkout: checkout),
               settings: settings,
             );
           case '/track-order':
