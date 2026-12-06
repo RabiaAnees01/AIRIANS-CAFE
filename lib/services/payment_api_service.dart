@@ -201,36 +201,41 @@ class PaymentApiService {
     required String orderId,
     required double amount,
     required String method,
-  }) async {
-    await Future<void>.delayed(const Duration(milliseconds: 700));
+  }) {
     final transactionId =
         'SANDBOX-${method.toUpperCase()}-${orderId.toUpperCase()}';
-    return PaymentResult(
-      success: true,
-      transactionId: transactionId,
-      paymentMethod: method,
-      status: 'Paid',
-      message: 'Sandbox payment of Rs. ${amount.toStringAsFixed(2)} approved.',
-      timestamp: DateTime.now(),
+    return Future.value(
+      PaymentResult(
+        success: true,
+        transactionId: transactionId,
+        paymentMethod: method,
+        status: 'Paid',
+        message:
+            'Sandbox payment of Rs. ${amount.toStringAsFixed(2)} approved.',
+        timestamp: DateTime.now(),
+      ),
     );
   }
 
-  Future<PaymentResult> _simulateVerification(String transactionId) async {
-    await Future<void>.delayed(const Duration(milliseconds: 350));
+  Future<PaymentResult> _simulateVerification(String transactionId) {
     if (!transactionId.startsWith('SANDBOX-JAZZCASH-') &&
         !transactionId.startsWith('SANDBOX-BANK-')) {
-      return PaymentResult.failure(
-        paymentMethod: 'Unknown',
-        message: 'The sandbox could not find this transaction.',
+      return Future.value(
+        PaymentResult.failure(
+          paymentMethod: 'Unknown',
+          message: 'The sandbox could not find this transaction.',
+        ),
       );
     }
-    return PaymentResult(
-      success: true,
-      transactionId: transactionId,
-      paymentMethod: 'Unknown',
-      status: 'Paid',
-      message: 'Sandbox transaction verified.',
-      timestamp: DateTime.now(),
+    return Future.value(
+      PaymentResult(
+        success: true,
+        transactionId: transactionId,
+        paymentMethod: 'Unknown',
+        status: 'Paid',
+        message: 'Sandbox transaction verified.',
+        timestamp: DateTime.now(),
+      ),
     );
   }
 

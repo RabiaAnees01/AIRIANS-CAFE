@@ -81,6 +81,8 @@ class _NetworkFoodImage extends StatelessWidget {
       fit: BoxFit.cover,
       width: double.infinity,
       height: double.infinity,
+      cacheWidth: 512,
+      cacheHeight: 512,
       loadingBuilder: (context, child, progress) =>
           progress == null ? child : fallback,
       errorBuilder: (context, error, stackTrace) => index + 1 < urls.length

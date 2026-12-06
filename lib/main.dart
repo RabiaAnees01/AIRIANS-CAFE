@@ -15,15 +15,35 @@ import 'screens/track_order_screen.dart';
 import 'screens/vendor_dashboard_screen.dart';
 import 'theme/app_theme.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  Object? initializationError;
-  try {
-    await Firebase.initializeApp();
-  } catch (error) {
-    initializationError = error;
-  }
-  runApp(AumcCafeteriaApp(initializationError: initializationError));
+  runApp(const FirebaseAppBootstrap());
+}
+
+class FirebaseAppBootstrap extends StatefulWidget {
+  const FirebaseAppBootstrap({super.key});
+
+  @override
+  State<FirebaseAppBootstrap> createState() => _FirebaseAppBootstrapState();
+}
+
+class _FirebaseAppBootstrapState extends State<FirebaseAppBootstrap> {
+  late final Future<FirebaseApp> _initialization = Firebase.initializeApp();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<FirebaseApp>(
+    future: _initialization,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return AumcCafeteriaApp(initializationError: snapshot.error);
+      }
+      if (snapshot.hasData) return const AumcCafeteriaApp();
+      return const MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: _StartupScreen(),
+      );
+    },
+  );
 }
 
 class AumcCafeteriaApp extends StatelessWidget {
@@ -156,6 +176,39 @@ class FirebaseStartupFailure extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    ),
+  );
+}
+
+class _StartupScreen extends StatelessWidget {
+  const _StartupScreen();
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(
+    backgroundColor: AppTheme.navy,
+    body: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'AIRIANS CAFE',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 24,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          SizedBox(height: 20),
+          SizedBox(
+            width: 28,
+            height: 28,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: AppTheme.amber,
+            ),
+          ),
+        ],
       ),
     ),
   );

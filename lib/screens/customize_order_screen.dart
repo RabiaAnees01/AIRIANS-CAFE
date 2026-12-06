@@ -24,6 +24,7 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
   bool _drink = false;
   bool _isLoadingProfile = true;
   bool _isStudentRole = false;
+  late Stream<FoodItem?> _itemStream;
 
   int _totalFor(FoodItem item) =>
       item.price + (_extraCheese ? 50 : 0) + (_drink ? 50 : 0);
@@ -31,7 +32,16 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
   @override
   void initState() {
     super.initState();
+    _itemStream = CafeteriaService.instance.watchMenuItem(widget.item.id);
     _loadRollNumber();
+  }
+
+  @override
+  void didUpdateWidget(covariant CustomizeOrderScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.id != widget.item.id) {
+      _itemStream = CafeteriaService.instance.watchMenuItem(widget.item.id);
+    }
   }
 
   Future<void> _loadRollNumber() async {
@@ -123,7 +133,7 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<FoodItem?>(
-      stream: CafeteriaService.instance.watchMenuItem(widget.item.id),
+      stream: _itemStream,
       builder: (context, itemSnapshot) {
         if (itemSnapshot.hasError) {
           return Scaffold(

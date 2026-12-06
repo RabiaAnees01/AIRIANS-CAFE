@@ -21,8 +21,12 @@ class HomeMenuScreen extends StatefulWidget {
 class _HomeMenuScreenState extends State<HomeMenuScreen> {
   final _search = TextEditingController();
   String _category = 'All';
+  String _query = '';
   final Set<String> _favoriteItemIds = {};
+  late final Future<String> _userName =
+      CafeteriaService.instance.getCurrentUserName();
   late final StreamSubscription<Map<String, dynamic>> _favoriteSubscription;
+  Timer? _searchDebounce;
 
   @override
   void initState() {
@@ -51,7 +55,6 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
             );
           },
         );
-    _seedMenu();
   }
 
   Future<void> _toggleFavorite(FoodItem item) async {
@@ -79,32 +82,16 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
     }
   }
 
-  Future<void> _seedMenu() async {
-    try {
-      await CafeteriaService.instance.seedMenuIfEmpty();
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Unable to load the menu: '
-            '${CafeteriaService.friendlyError(error)}',
-          ),
-        ),
-      );
-    }
-  }
-
   @override
   void dispose() {
     _search.dispose();
+    _searchDebounce?.cancel();
     unawaited(_favoriteSubscription.cancel());
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final query = _search.text.toLowerCase();
     return Scaffold(
       drawer: const CustomDrawer(),
       body: SafeArea(
@@ -139,7 +126,7 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                     ],
                   ),
                   FutureBuilder<String>(
-                    future: CafeteriaService.instance.getCurrentUserName(),
+                    future: _userName,
                     builder: (context, snapshot) {
                       final fallback =
                           CafeteriaService.instance.currentUser?.displayName
@@ -167,7 +154,17 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                   const SizedBox(height: 18),
                   TextField(
                     controller: _search,
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (value) {
+                      _searchDebounce?.cancel();
+                      _searchDebounce = Timer(
+                        const Duration(milliseconds: 180),
+                        () {
+                          if (mounted) {
+                            setState(() => _query = value.toLowerCase());
+                          }
+                        },
+                      );
+                    },
                     decoration: InputDecoration(
                       hintText: 'Search food...',
                       prefixIcon: const Icon(Icons.search),
@@ -210,7 +207,7 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                     final matchesCategory =
                         _category == 'All' || item.category == _category;
                     return matchesCategory &&
-                        item.name.toLowerCase().contains(query);
+                        item.name.toLowerCase().contains(_query);
                   }).toList();
                   if (visibleItems.isEmpty) {
                     return const Center(child: Text('No food found.'));

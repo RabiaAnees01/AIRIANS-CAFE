@@ -109,13 +109,15 @@ class _PaymentScreenState extends State<PaymentScreen> {
           if (mounted) setState(() => _message = result.message);
           return;
         }
-        final verification = await _paymentApi.verifyPaymentStatus(
-          transactionId: result.transactionId!,
-        );
-        if (!verification.success ||
-            verification.transactionId != result.transactionId) {
-          if (mounted) setState(() => _message = verification.message);
-          return;
+        if (result.status.toLowerCase() != 'paid') {
+          final verification = await _paymentApi.verifyPaymentStatus(
+            transactionId: result.transactionId!,
+          );
+          if (!verification.success ||
+              verification.transactionId != result.transactionId) {
+            if (mounted) setState(() => _message = verification.message);
+            return;
+          }
         }
         await _service.updateOrderPayment(
           orderId: _orderId,

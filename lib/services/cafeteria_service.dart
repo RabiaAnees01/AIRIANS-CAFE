@@ -16,6 +16,19 @@ class CafeteriaService {
   final _auth = FirebaseAuth.instance;
   final _firestore = FirebaseFirestore.instance;
   final _storage = FirebaseStorage.instance;
+  late final Stream<List<FoodItem>> _menuItems = _firestore
+      .collection('menu_items')
+      .snapshots()
+      .map((snapshot) {
+        final itemsById = {for (final item in FoodItem.samples) item.id: item};
+        for (final document in snapshot.docs) {
+          itemsById[document.id] = FoodItem.fromMap(
+            document.id,
+            document.data(),
+          );
+        }
+        return itemsById.values.toList();
+      });
 
   User? get currentUser => _auth.currentUser;
 
@@ -162,17 +175,7 @@ class CafeteriaService {
     _ => throw ArgumentError.value(role, 'role', 'Unsupported account role'),
   };
 
-  Stream<List<FoodItem>> get menuItems =>
-      _firestore.collection('menu_items').snapshots().map((snapshot) {
-        final itemsById = {for (final item in FoodItem.samples) item.id: item};
-        for (final document in snapshot.docs) {
-          itemsById[document.id] = FoodItem.fromMap(
-            document.id,
-            document.data(),
-          );
-        }
-        return itemsById.values.toList();
-      });
+  Stream<List<FoodItem>> get menuItems => _menuItems;
 
   Stream<FoodItem?> watchMenuItem(String itemId) => _firestore
       .collection('menu_items')
