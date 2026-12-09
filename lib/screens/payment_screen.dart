@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/cafeteria_service.dart';
@@ -36,6 +38,8 @@ class PaymentScreen extends StatefulWidget {
 }
 
 class _PaymentScreenState extends State<PaymentScreen> {
+  static const _processingTimeout = Duration(seconds: 10);
+
   final _formKey = GlobalKey<FormState>();
   final _mobileNumber = TextEditingController();
   final _accountOrIban = TextEditingController();
@@ -46,6 +50,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
   String _bankName = PaymentApiService.bankNames.first;
   bool _isProcessing = false;
   bool _hasCreatedOrder = false;
+  bool _paymentApproved = false;
+  String? _transactionId;
+  String? _confirmationWarning;
   String? _message;
 
   @override
@@ -61,6 +68,93 @@ class _PaymentScreenState extends State<PaymentScreen> {
     super.dispose();
   }
 
+  Future<String?> _processPayment() async {
+    if (_hasCreatedOrder) {
+      if (!_paymentApproved) {
+        await _service
+            .updateOrderPayment(
+              orderId: _orderId,
+              paymentMethod: _paymentMethod,
+              paymentStatus: 'Pending',
+            )
+            .timeout(_processingTimeout);
+      }
+    } else {
+      await _service
+          .createOrder(
+            orderId: _orderId,
+            itemId: widget.checkout.itemId,
+            itemName: widget.checkout.itemName,
+            itemCount: widget.checkout.itemCount,
+            pickupTime: widget.checkout.pickupTime,
+            rollNumber: widget.checkout.rollNumber,
+            spiceLevel: widget.checkout.spiceLevel,
+            addOns: widget.checkout.addOns,
+            paymentMethod: _paymentMethod,
+            expectedTotal: widget.checkout.total,
+          )
+          .timeout(_processingTimeout);
+      _hasCreatedOrder = true;
+    }
+
+    if (_paymentMethod == 'Cash') return null;
+
+    _confirmationWarning = null;
+    if (!_paymentApproved) {
+      final result = _paymentMethod == 'JazzCash'
+          ? await _paymentApi
+                .initiateJazzCashPayment(
+                  orderId: _orderId,
+                  amount: widget.checkout.total.toDouble(),
+                  mobileNumber: _mobileNumber.text.trim(),
+                )
+                .timeout(_processingTimeout)
+          : await _paymentApi
+                .initiateBankPayment(
+                  orderId: _orderId,
+                  amount: widget.checkout.total.toDouble(),
+                  bankName: _bankName,
+                  accountOrIban: _accountOrIban.text.trim(),
+                  referenceNumber: _orderId,
+                )
+                .timeout(_processingTimeout);
+
+      if (!result.success || result.transactionId == null) {
+        return result.message;
+      }
+      var transactionId = result.transactionId!;
+      if (result.status.toLowerCase() != 'paid') {
+        final verification = await _paymentApi
+            .verifyPaymentStatus(transactionId: transactionId)
+            .timeout(_processingTimeout);
+        if (!verification.success ||
+            verification.transactionId != transactionId ||
+            verification.status.toLowerCase() != 'paid') {
+          return verification.message;
+        }
+        transactionId = verification.transactionId!;
+      }
+      _paymentApproved = true;
+      _transactionId = transactionId;
+    }
+
+    try {
+      await _service
+          .updateOrderPayment(
+            orderId: _orderId,
+            paymentMethod: _paymentMethod,
+            paymentStatus: 'Paid',
+            transactionId: _transactionId,
+          )
+          .timeout(_processingTimeout);
+    } catch (error) {
+      _confirmationWarning =
+          'Payment was approved, but order status confirmation is delayed: '
+          '${CafeteriaService.friendlyError(error)}';
+    }
+    return null;
+  }
+
   Future<void> _submitPayment() async {
     if (_isProcessing || !_formKey.currentState!.validate()) return;
     setState(() {
@@ -69,82 +163,62 @@ class _PaymentScreenState extends State<PaymentScreen> {
     });
 
     try {
-      if (_hasCreatedOrder) {
-        await _service.updateOrderPayment(
-          orderId: _orderId,
-          paymentMethod: _paymentMethod,
-          paymentStatus: 'Pending',
+      final failureMessage = await _processPayment().timeout(
+        _processingTimeout,
+      );
+      if (!mounted) return;
+      if (failureMessage != null) {
+        _showError(failureMessage);
+        return;
+      }
+      _navigateToOrder(
+        _confirmationWarning ??
+            (_paymentMethod == 'Cash'
+                ? 'Order confirmed. Pay when you collect it.'
+                : 'Payment confirmed. Your order is being tracked.'),
+      );
+    } on TimeoutException {
+      if (_paymentApproved) {
+        _navigateToOrder(
+          _confirmationWarning ??
+              'Payment was approved. Order confirmation is taking longer than expected.',
         );
       } else {
-        await _service.createOrder(
-          orderId: _orderId,
-          itemId: widget.checkout.itemId,
-          itemName: widget.checkout.itemName,
-          itemCount: widget.checkout.itemCount,
-          pickupTime: widget.checkout.pickupTime,
-          rollNumber: widget.checkout.rollNumber,
-          spiceLevel: widget.checkout.spiceLevel,
-          addOns: widget.checkout.addOns,
-          paymentMethod: _paymentMethod,
-          expectedTotal: widget.checkout.total,
-        );
-        _hasCreatedOrder = true;
+        _showError('Payment timed out. Check your connection and try again.');
       }
-
-      if (_paymentMethod != 'Cash') {
-        final result = _paymentMethod == 'JazzCash'
-            ? await _paymentApi.initiateJazzCashPayment(
-                orderId: _orderId,
-                amount: widget.checkout.total.toDouble(),
-                mobileNumber: _mobileNumber.text.trim(),
-              )
-            : await _paymentApi.initiateBankPayment(
-                orderId: _orderId,
-                amount: widget.checkout.total.toDouble(),
-                bankName: _bankName,
-                accountOrIban: _accountOrIban.text.trim(),
-                referenceNumber: _orderId,
-              );
-        if (!result.success || result.transactionId == null) {
-          if (mounted) setState(() => _message = result.message);
-          return;
-        }
-        if (result.status.toLowerCase() != 'paid') {
-          final verification = await _paymentApi.verifyPaymentStatus(
-            transactionId: result.transactionId!,
-          );
-          if (!verification.success ||
-              verification.transactionId != result.transactionId ||
-              verification.status.toLowerCase() != 'paid') {
-            if (mounted) setState(() => _message = verification.message);
-            return;
-          }
-        }
-        await _service.updateOrderPayment(
-          orderId: _orderId,
-          paymentMethod: _paymentMethod,
-          paymentStatus: 'Paid',
-          transactionId: result.transactionId,
-        );
-      }
-
-      if (!mounted) return;
-      Navigator.pushReplacementNamed(
-        context,
-        '/track-order',
-        arguments: _orderId,
-      );
     } catch (error) {
-      if (mounted) {
-        setState(() {
-          _message =
-              'Unable to confirm your order: '
-              '${CafeteriaService.friendlyError(error)}';
-        });
+      final message =
+          'Unable to confirm your order: '
+          '${CafeteriaService.friendlyError(error)}';
+      if (_paymentApproved) {
+        _navigateToOrder(message);
+      } else {
+        _showError(message);
       }
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
+  }
+
+  void _showError(String message) {
+    if (!mounted) return;
+    setState(() => _message = message);
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _navigateToOrder(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+    Navigator.pushReplacementNamed(
+      context,
+      '/track-order',
+      arguments: _orderId,
+    );
   }
 
   @override
@@ -220,7 +294,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     ),
                     const SizedBox(height: 8),
                     _PaymentMethodCard(
-                      title: 'Bank Transfer / Online Banking',
+                      title: 'Bank Transfer / Card',
                       subtitle: 'Meezan, HBL, UBL, Allied Bank, Alfalah',
                       icon: Icons.account_balance_outlined,
                       selected: _paymentMethod == 'Bank',
@@ -290,8 +364,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
                         ),
                         validator: (value) {
                           if (_paymentMethod == 'Bank' &&
-                              (value == null || value.trim().isEmpty)) {
-                            return 'Enter an account, IBAN, or transfer reference';
+                              (value == null ||
+                                  !PaymentApiService
+                                      .isValidBankAccountOrReference(value))) {
+                            return 'Enter a valid account, IBAN, or reference';
                           }
                           return null;
                         },

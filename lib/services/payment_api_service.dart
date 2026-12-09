@@ -83,13 +83,16 @@ class PaymentApiService {
     'Bank Alfalah',
   ];
 
-  static const _timeout = Duration(seconds: 20);
+  static const _timeout = Duration(seconds: 9);
   final http.Client _client;
 
   static bool isValidPakistaniMobileNumber(String value) {
     final normalized = value.replaceAll(RegExp(r'[\s-]'), '');
     return RegExp(r'^03\d{9}$').hasMatch(normalized);
   }
+
+  static bool isValidBankAccountOrReference(String value) =>
+      RegExp(r'^[A-Za-z0-9][A-Za-z0-9 ./-]{3,33}$').hasMatch(value.trim());
 
   Future<PaymentResult> initiateJazzCashPayment({
     required String orderId,
@@ -116,15 +119,11 @@ class PaymentApiService {
 
     return _useSimulation
         ? _simulate(orderId: orderId, amount: amount, method: 'JazzCash')
-        : _post(
-            '/payments/jazzcash',
-            {
-              'orderId': orderId,
-              'amount': amount,
-              'mobileNumber': normalizedNumber,
-            },
-            paymentMethod: 'JazzCash',
-          );
+        : _post('/payments/jazzcash', {
+            'orderId': orderId,
+            'amount': amount,
+            'mobileNumber': normalizedNumber,
+          }, paymentMethod: 'JazzCash');
   }
 
   Future<PaymentResult> initiateBankPayment({
@@ -143,7 +142,7 @@ class PaymentApiService {
       );
     }
     if (!bankNames.contains(bankName) ||
-        accountOrIban.trim().isEmpty ||
+        !isValidBankAccountOrReference(accountOrIban) ||
         referenceNumber.trim().isEmpty) {
       return Future.value(
         PaymentResult.failure(
@@ -155,22 +154,16 @@ class PaymentApiService {
 
     return _useSimulation
         ? _simulate(orderId: orderId, amount: amount, method: 'Bank')
-        : _post(
-            '/payments/bank-transfer',
-            {
-              'orderId': orderId,
-              'amount': amount,
-              'bankName': bankName,
-              'accountOrIban': accountOrIban.trim(),
-              'referenceNumber': referenceNumber.trim(),
-            },
-            paymentMethod: 'Bank',
-          );
+        : _post('/payments/bank-transfer', {
+            'orderId': orderId,
+            'amount': amount,
+            'bankName': bankName,
+            'accountOrIban': accountOrIban.trim(),
+            'referenceNumber': referenceNumber.trim(),
+          }, paymentMethod: 'Bank');
   }
 
-  Future<PaymentResult> verifyPaymentStatus({
-    required String transactionId,
-  }) {
+  Future<PaymentResult> verifyPaymentStatus({required String transactionId}) {
     if (transactionId.trim().isEmpty) {
       return Future.value(
         PaymentResult.failure(
@@ -245,24 +238,16 @@ class PaymentApiService {
     required String paymentMethod,
   }) => _request(
     () => _client
-        .post(
-          _uri(path),
-          headers: _headers,
-          body: jsonEncode(payload),
-        )
+        .post(_uri(path), headers: _headers, body: jsonEncode(payload))
         .timeout(_timeout),
     paymentMethod: paymentMethod,
   );
 
-  Future<PaymentResult> _get(
-    String path, {
-    required String paymentMethod,
-  }) => _request(
-    () => _client
-        .get(_uri(path), headers: _headers)
-        .timeout(_timeout),
-    paymentMethod: paymentMethod,
-  );
+  Future<PaymentResult> _get(String path, {required String paymentMethod}) =>
+      _request(
+        () => _client.get(_uri(path), headers: _headers).timeout(_timeout),
+        paymentMethod: paymentMethod,
+      );
 
   Uri _uri(String path) =>
       Uri.parse('${baseUrl.replaceFirst(RegExp(r'/$'), '')}$path');

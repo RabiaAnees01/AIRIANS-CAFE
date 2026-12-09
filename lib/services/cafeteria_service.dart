@@ -687,6 +687,32 @@ class CafeteriaService {
     final reference = orderId == null
         ? _firestore.collection('orders').doc()
         : _firestore.collection('orders').doc(orderId);
+    if (orderId != null) {
+      final existing = await reference.get().timeout(_operationTimeout);
+      if (existing.exists) {
+        final data = existing.data();
+        if (data?['userId'] != user.uid ||
+            data?['itemId'] != itemId ||
+            data?['total'] != orderTotal) {
+          throw StateError('This order ID is already in use.');
+        }
+        if (data?['paymentStatus'] != 'Paid') {
+          await reference
+              .update({
+                'paymentMethod': paymentMethod,
+                'paymentStatus': 'Pending',
+                'transactionId': null,
+                'paidAt': null,
+                'status': paymentMethod == 'Cash'
+                    ? 'Received'
+                    : 'Payment Pending',
+                'updatedAt': FieldValue.serverTimestamp(),
+              })
+              .timeout(_operationTimeout);
+        }
+        return reference.id;
+      }
+    }
     final token = 'AUMC${reference.id.substring(0, 6).toUpperCase()}';
     await reference
         .set({
