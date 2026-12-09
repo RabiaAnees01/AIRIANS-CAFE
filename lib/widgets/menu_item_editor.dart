@@ -11,6 +11,7 @@ import 'food_item_image.dart';
 Future<void> showMenuItemEditor(BuildContext context, {FoodItem? item}) async {
   await showDialog<void>(
     context: context,
+    barrierDismissible: true,
     builder: (_) => MenuItemEditorDialog(item: item),
   );
 }
@@ -79,7 +80,9 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
         imageUploaded = await CafeteriaService.instance.addMenuItem(
           name: _name.text,
           price: price,
-          category: _category.text,
+          category: _category.text.trim().isEmpty
+              ? 'Other'
+              : _category.text.trim(),
           inStock: _available,
           description: _description.text,
           imageUrl: _imageUrl.text.trim(),
@@ -91,7 +94,9 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
         imageUploaded = await CafeteriaService.instance.updateMenuItem(
           itemId: widget.item!.id,
           name: _name.text,
-          category: _category.text,
+          category: _category.text.trim().isEmpty
+              ? 'Other'
+              : _category.text.trim(),
           description: _description.text,
           price: price,
           inStock: _available,
@@ -202,13 +207,27 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
     });
   }
 
+  double _editorHeight(BuildContext context) {
+    final mediaQuery = MediaQuery.of(context);
+    final availableHeight =
+        mediaQuery.size.height -
+        mediaQuery.viewInsets.bottom -
+        mediaQuery.viewPadding.vertical -
+        80;
+    final preferredHeight = mediaQuery.size.height * 0.85;
+    final editorHeight = availableHeight < preferredHeight
+        ? availableHeight
+        : preferredHeight;
+    return editorHeight;
+  }
+
   @override
   Widget build(BuildContext context) => Dialog(
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 560),
       child: SizedBox(
         width: MediaQuery.sizeOf(context).width - 48,
-        height: MediaQuery.sizeOf(context).height * 0.85,
+        height: _editorHeight(context),
         child: Column(
           children: [
             Padding(
@@ -240,9 +259,8 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
                       TextFormField(
                         controller: _category,
                         decoration: const InputDecoration(
-                          labelText: 'Category',
+                          labelText: 'Category (optional)',
                         ),
-                        validator: (value) => _required(value, 'a category'),
                       ),
                       const SizedBox(height: 10),
                       TextFormField(
@@ -400,7 +418,7 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   TextButton(
-                    onPressed: _saving ? null : () => Navigator.pop(context),
+                    onPressed: () => Navigator.pop(context),
                     child: const Text('Cancel'),
                   ),
                   const SizedBox(width: 8),

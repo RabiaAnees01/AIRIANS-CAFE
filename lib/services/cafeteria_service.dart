@@ -262,7 +262,7 @@ class CafeteriaService {
     Uint8List? imageBytes,
     String? imageMimeType,
   }) async {
-    await _requireRole(const ['vendor']);
+    await _requireRole(const ['vendor']).timeout(_operationTimeout);
     if (name.trim().isEmpty || category.trim().isEmpty || price < 0) {
       throw ArgumentError('Enter a name, category, and non-negative price.');
     }
@@ -317,7 +317,7 @@ class CafeteriaService {
     Uint8List? imageBytes,
     String? imageMimeType,
   }) async {
-    final role = await getCurrentUserRole();
+    final role = await getCurrentUserRole().timeout(_operationTimeout);
     if (!const ['vendor', 'admin'].contains(role)) {
       throw StateError('Your account is not permitted to manage menu items.');
     }

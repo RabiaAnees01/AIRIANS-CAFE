@@ -18,6 +18,7 @@ class VendorDashboardScreen extends StatefulWidget {
 class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
   final _service = CafeteriaService.instance;
   final Set<String> _updatingStock = {};
+  bool _menuEditorOpen = false;
 
   late final Future<String> _role = _service.getCurrentUserRole();
   late final Stream<List<OrderModel>> _orders = _service.allOrders;
@@ -71,7 +72,13 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
   }
 
   Future<void> _addMenuItem() async {
-    await showMenuItemEditor(context);
+    if (_menuEditorOpen) return;
+    setState(() => _menuEditorOpen = true);
+    try {
+      await showMenuItemEditor(context);
+    } finally {
+      if (mounted) setState(() => _menuEditorOpen = false);
+    }
   }
 
   void _showMessage(String message) {
@@ -141,7 +148,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
         actions: [
           IconButton(
             tooltip: 'Add product',
-            onPressed: _addMenuItem,
+            onPressed: _menuEditorOpen ? null : _addMenuItem,
             icon: const Icon(Icons.add_circle_outline),
           ),
           Container(

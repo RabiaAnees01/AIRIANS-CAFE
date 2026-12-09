@@ -35,4 +35,63 @@ void main() {
 
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('cancel closes the editor and restores dashboard interaction', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_editorHost());
+    await tester.tap(find.byKey(const Key('open-editor')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add Menu Item'), findsNothing);
+    await tester.tap(find.byKey(const Key('open-editor')));
+    await tester.pumpAndSettle();
+    expect(find.text('Add Menu Item'), findsOneWidget);
+  });
+
+  testWidgets('system back closes the editor', (tester) async {
+    await tester.pumpWidget(_editorHost());
+    await tester.tap(find.byKey(const Key('open-editor')));
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add Menu Item'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('editor fits above the on-screen keyboard', (tester) async {
+    tester.view.physicalSize = const Size(390, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+
+    await tester.pumpWidget(_editorHost());
+    await tester.tap(find.byKey(const Key('open-editor')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cancel'), findsOneWidget);
+    expect(find.text('Save'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
+
+Widget _editorHost() => MaterialApp(
+  home: Scaffold(
+    body: Builder(
+      builder: (context) => Center(
+        child: ElevatedButton(
+          key: const Key('open-editor'),
+          onPressed: () => showMenuItemEditor(context),
+          child: const Text('Open editor'),
+        ),
+      ),
+    ),
+  ),
+);
