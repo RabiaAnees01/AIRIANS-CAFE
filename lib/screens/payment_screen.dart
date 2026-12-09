@@ -42,7 +42,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
   final _service = CafeteriaService.instance;
   final _paymentApi = PaymentApiService.instance;
   late final String _orderId;
-  String _paymentMethod = 'Cash';
+  String _paymentMethod = 'JazzCash';
   String _bankName = PaymentApiService.bankNames.first;
   bool _isProcessing = false;
   bool _hasCreatedOrder = false;
@@ -114,7 +114,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
             transactionId: result.transactionId!,
           );
           if (!verification.success ||
-              verification.transactionId != result.transactionId) {
+              verification.transactionId != result.transactionId ||
+              verification.status.toLowerCase() != 'paid') {
             if (mounted) setState(() => _message = verification.message);
             return;
           }
@@ -183,8 +184,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     const SizedBox(height: 20),
                     if (_paymentApi.isSimulationMode) ...[
                       const _PaymentMessage(
-                        message:
-                            'Demo payment mode is active. No real money will be charged.',
+                        message: 'Demo payment mode is active. No real money will be charged.',
                       ),
                       const SizedBox(height: 14),
                     ],
@@ -198,10 +198,12 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       subtitle: 'Pay when you collect your order',
                       icon: Icons.payments_outlined,
                       selected: _paymentMethod == 'Cash',
-                      onTap: _isProcessing ? null : () => setState(() {
-                        _paymentMethod = 'Cash';
-                        _message = null;
-                      }),
+                      onTap: _isProcessing
+                          ? null
+                          : () => setState(() {
+                              _paymentMethod = 'Cash';
+                              _message = null;
+                            }),
                     ),
                     const SizedBox(height: 8),
                     _PaymentMethodCard(
@@ -209,10 +211,12 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       subtitle: 'Pay securely using your mobile wallet',
                       icon: Icons.phone_android_outlined,
                       selected: _paymentMethod == 'JazzCash',
-                      onTap: _isProcessing ? null : () => setState(() {
-                        _paymentMethod = 'JazzCash';
-                        _message = null;
-                      }),
+                      onTap: _isProcessing
+                          ? null
+                          : () => setState(() {
+                              _paymentMethod = 'JazzCash';
+                              _message = null;
+                            }),
                     ),
                     const SizedBox(height: 8),
                     _PaymentMethodCard(
@@ -220,10 +224,12 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       subtitle: 'Meezan, HBL, UBL, Allied Bank, Alfalah',
                       icon: Icons.account_balance_outlined,
                       selected: _paymentMethod == 'Bank',
-                      onTap: _isProcessing ? null : () => setState(() {
-                        _paymentMethod = 'Bank';
-                        _message = null;
-                      }),
+                      onTap: _isProcessing
+                          ? null
+                          : () => setState(() {
+                              _paymentMethod = 'Bank';
+                              _message = null;
+                            }),
                     ),
                     if (_paymentMethod == 'JazzCash') ...[
                       const SizedBox(height: 14),
@@ -444,14 +450,14 @@ class _PaymentMethodCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(
+                    title,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                   const SizedBox(height: 3),
                   Text(
                     subtitle,
-                    style: const TextStyle(
-                      color: AppTheme.muted,
-                      fontSize: 12,
-                    ),
+                    style: const TextStyle(color: AppTheme.muted, fontSize: 12),
                   ),
                 ],
               ),

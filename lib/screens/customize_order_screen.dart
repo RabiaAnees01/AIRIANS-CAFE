@@ -108,7 +108,7 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Confirm'),
+            child: const Text('Confirm Order'),
           ),
         ],
       ),
@@ -310,14 +310,12 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
               ),
               ElevatedButton(
                 onPressed:
-                    _isLoadingProfile ||
-                        !_isStudentRole ||
-                        !item.isOrderable
+                    _isLoadingProfile || !_isStudentRole || !item.isOrderable
                     ? null
                     : () => _confirmOrder(item),
                 child: Text(
                   item.isOrderable
-                      ? 'Confirm Pre-Order'
+                      ? 'Confirm Order'
                       : item.ownerVendorId == null
                       ? 'Vendor Setup Needed'
                       : 'Out of Stock',

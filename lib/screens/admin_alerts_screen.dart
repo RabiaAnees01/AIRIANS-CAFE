@@ -17,6 +17,9 @@ class AdminAlertsScreen extends StatefulWidget {
 }
 
 class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
+  late final Future<String> _role = CafeteriaService.instance
+      .getCurrentUserRole();
+
   @override
   void initState() {
     super.initState();
@@ -41,7 +44,7 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
 
   @override
   Widget build(BuildContext context) => FutureBuilder<String>(
-    future: CafeteriaService.instance.getCurrentUserRole(),
+    future: _role,
     builder: (context, roleSnapshot) {
       if (roleSnapshot.hasError) {
         return Scaffold(

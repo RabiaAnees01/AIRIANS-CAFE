@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -12,6 +13,7 @@ class CafeteriaService {
   CafeteriaService._();
 
   static final instance = CafeteriaService._();
+  static const _operationTimeout = Duration(seconds: 20);
 
   final _auth = FirebaseAuth.instance;
   final _firestore = FirebaseFirestore.instance;
@@ -58,7 +60,11 @@ class CafeteriaService {
   Future<Map<String, dynamic>> getCurrentUserProfile() async {
     final user = currentUser;
     if (user == null) throw StateError('Please sign in to view your profile.');
-    final snapshot = await _firestore.collection('users').doc(user.uid).get();
+    final snapshot = await _firestore
+        .collection('users')
+        .doc(user.uid)
+        .get()
+        .timeout(_operationTimeout);
     final data = snapshot.data();
     if (data == null) throw StateError('Your user profile could not be found.');
     return data;
@@ -99,16 +105,15 @@ class CafeteriaService {
       throw ArgumentError.value(roleId, 'roleId', 'An ID is required');
     }
 
-    final credential = await _auth.createUserWithEmailAndPassword(
-      email: email.trim(),
-      password: password,
-    );
+    final credential = await _auth
+        .createUserWithEmailAndPassword(email: email.trim(), password: password)
+        .timeout(_operationTimeout);
     final user = credential.user;
     if (user == null) {
       throw StateError('Firebase did not return the created user.');
     }
 
-    await user.updateDisplayName(name.trim());
+    await user.updateDisplayName(name.trim()).timeout(_operationTimeout);
     final profile = <String, dynamic>{
       'name': name.trim(),
       'email': email.trim(),
@@ -125,36 +130,65 @@ class CafeteriaService {
     } else {
       profile['adminId'] = roleId.trim();
     }
-    await _firestore.collection('users').doc(user.uid).set(profile);
+    await _firestore
+        .collection('users')
+        .doc(user.uid)
+        .set(profile)
+        .timeout(_operationTimeout);
     return roleRoute(normalizedRole);
   }
 
   Future<String> signIn({
     required String email,
     required String password,
+    required String expectedRole,
   }) async {
-    final credential = await _auth.signInWithEmailAndPassword(
-      email: email.trim(),
-      password: password,
-    );
+    final credential = await _auth
+        .signInWithEmailAndPassword(email: email.trim(), password: password)
+        .timeout(_operationTimeout);
     final user = credential.user;
     if (user == null) {
       throw StateError('Firebase did not return the signed-in user.');
     }
 
-    final profile = await _firestore.collection('users').doc(user.uid).get();
-    final role = profile.data()?['role'];
-    if (role is! String ||
-        !const ['student', 'vendor', 'admin'].contains(normalizeRole(role))) {
-      throw StateError('Your account does not have a valid assigned role.');
+    try {
+      final profile = await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .get()
+          .timeout(_operationTimeout);
+      final role = profile.data()?['role'];
+      if (role is! String ||
+          !const ['student', 'vendor', 'admin'].contains(normalizeRole(role))) {
+        throw StateError('Your account does not have a valid assigned role.');
+      }
+      final normalizedRole = normalizeRole(role);
+      if (normalizedRole != normalizeRole(expectedRole)) {
+        throw StateError(
+          'This account is registered as ${normalizedRole[0].toUpperCase()}'
+          '${normalizedRole.substring(1)}. Select that account type and try again.',
+        );
+      }
+      final settings = profile.data()?['settings'];
+      if (settings is Map && settings['offlineMode'] == true) {
+        await _firestore.disableNetwork().timeout(_operationTimeout);
+      } else {
+        await _firestore.enableNetwork().timeout(_operationTimeout);
+      }
+      return roleRoute(normalizedRole);
+    } catch (error) {
+      if (_auth.currentUser?.uid == user.uid) {
+        try {
+          await _auth.signOut().timeout(_operationTimeout);
+        } catch (signOutError) {
+          throw StateError(
+            'Unable to verify your account: ${friendlyError(error)} '
+            'Signing out also failed: ${friendlyError(signOutError)}',
+          );
+        }
+      }
+      rethrow;
     }
-    final settings = profile.data()?['settings'];
-    if (settings is Map && settings['offlineMode'] == true) {
-      await _firestore.disableNetwork();
-    } else {
-      await _firestore.enableNetwork();
-    }
-    return roleRoute(normalizeRole(role));
   }
 
   Future<void> signOut() => _auth.signOut();
@@ -191,7 +225,7 @@ class CafeteriaService {
     final role = await getCurrentUserRole();
     if (!const ['vendor', 'admin'].contains(role)) return;
     final collection = _firestore.collection('menu_items');
-    final currentItems = await collection.get();
+    final currentItems = await collection.get().timeout(_operationTimeout);
     final existingIds = currentItems.docs
         .map((document) => document.id)
         .toSet();
@@ -214,7 +248,7 @@ class CafeteriaService {
         if (role == 'vendor') 'ownerVendorId': currentUser!.uid,
       });
     }
-    await batch.commit();
+    await batch.commit().timeout(_operationTimeout);
   }
 
   Future<bool> addMenuItem({
@@ -247,23 +281,27 @@ class CafeteriaService {
         imageUploaded = true;
       } on FirebaseException {
         resolvedImageUrl = imageUrl?.trim();
+      } on TimeoutException {
+        resolvedImageUrl = imageUrl?.trim();
       }
     }
     if (resolvedImageUrl == null || resolvedImageUrl.isEmpty) {
       resolvedImageUrl = FoodItem.defaultImageFor(name, category);
     }
-    await reference.set({
-      'name': name.trim(),
-      'price': price,
-      'category': category.trim(),
-      'inStock': inStock && stockQuantity != 0,
-      'stockQuantity': stockQuantity,
-      'description': description.trim(),
-      'imageUrl': resolvedImageUrl,
-      'ownerVendorId': user.uid,
-      'createdAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    await reference
+        .set({
+          'name': name.trim(),
+          'price': price,
+          'category': category.trim(),
+          'inStock': inStock && stockQuantity != 0,
+          'stockQuantity': stockQuantity,
+          'description': description.trim(),
+          'imageUrl': resolvedImageUrl,
+          'ownerVendorId': user.uid,
+          'createdAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        })
+        .timeout(_operationTimeout);
     return imageUploaded;
   }
 
@@ -293,7 +331,7 @@ class CafeteriaService {
     }
     final user = currentUser!;
     final reference = _firestore.collection('menu_items').doc(itemId);
-    final item = await reference.get();
+    final item = await reference.get().timeout(_operationTimeout);
     if (!item.exists) throw StateError('This menu item no longer exists.');
     final ownerVendorId = item.data()?['ownerVendorId'];
     if (role == 'vendor' &&
@@ -314,22 +352,27 @@ class CafeteriaService {
         imageUploaded = true;
       } on FirebaseException {
         resolvedImageUrl = imageUrl?.trim();
+      } on TimeoutException {
+        resolvedImageUrl = imageUrl?.trim();
       }
     }
     if (resolvedImageUrl == null || resolvedImageUrl.isEmpty) {
       resolvedImageUrl = FoodItem.defaultImageFor(name, category);
     }
-    await reference.update({
-      'name': name.trim(),
-      'category': category.trim(),
-      'description': description.trim(),
-      'price': price,
-      'inStock': inStock && (stockQuantity == null || stockQuantity > 0),
-      'stockQuantity': stockQuantity,
-      'imageUrl': resolvedImageUrl,
-      if (role == 'vendor' && ownerVendorId == null) 'ownerVendorId': user.uid,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    await reference
+        .update({
+          'name': name.trim(),
+          'category': category.trim(),
+          'description': description.trim(),
+          'price': price,
+          'inStock': inStock && (stockQuantity == null || stockQuantity > 0),
+          'stockQuantity': stockQuantity,
+          'imageUrl': resolvedImageUrl,
+          if (role == 'vendor' && ownerVendorId == null)
+            'ownerVendorId': user.uid,
+          'updatedAt': FieldValue.serverTimestamp(),
+        })
+        .timeout(_operationTimeout);
     return imageUploaded;
   }
 
@@ -356,11 +399,20 @@ class CafeteriaService {
     final reference = _storage.ref().child(
       'menu-items/$userId/$itemId/${DateTime.now().microsecondsSinceEpoch}.$extension',
     );
-    final result = await reference.putData(
+    final upload = reference.putData(
       bytes,
       SettableMetadata(contentType: contentType),
     );
-    return result.ref.getDownloadURL();
+    try {
+      final result = await upload.timeout(_operationTimeout);
+      final downloadUrl = await result.ref.getDownloadURL().timeout(
+        _operationTimeout,
+      );
+      return downloadUrl;
+    } on TimeoutException {
+      unawaited(upload.cancel());
+      rethrow;
+    }
   }
 
   Future<void> setStock(String itemId, bool inStock) async {
@@ -370,7 +422,7 @@ class CafeteriaService {
     }
     final user = currentUser!;
     final reference = _firestore.collection('menu_items').doc(itemId);
-    final item = await reference.get();
+    final item = await reference.get().timeout(_operationTimeout);
     if (!item.exists) throw StateError('This menu item no longer exists.');
     final ownerVendorId = item.data()?['ownerVendorId'];
     if (role == 'vendor' &&
@@ -386,11 +438,14 @@ class CafeteriaService {
         );
       }
     }
-    await reference.update({
-      'inStock': inStock,
-      if (role == 'vendor' && ownerVendorId == null) 'ownerVendorId': user.uid,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    await reference
+        .update({
+          'inStock': inStock,
+          if (role == 'vendor' && ownerVendorId == null)
+            'ownerVendorId': user.uid,
+          'updatedAt': FieldValue.serverTimestamp(),
+        })
+        .timeout(_operationTimeout);
   }
 
   Future<void> setFavorite(String itemId, {required bool favorite}) async {
@@ -441,7 +496,9 @@ class CafeteriaService {
     });
   }
 
-  Future<void> markGeneratedNotificationsRead(List<String> notificationIds) async {
+  Future<void> markGeneratedNotificationsRead(
+    List<String> notificationIds,
+  ) async {
     final user = currentUser;
     if (user == null) {
       throw StateError('Please sign in to update notifications.');
@@ -591,7 +648,11 @@ class CafeteriaService {
         'Unsupported payment method',
       );
     }
-    final item = await _firestore.collection('menu_items').doc(itemId).get();
+    final item = await _firestore
+        .collection('menu_items')
+        .doc(itemId)
+        .get()
+        .timeout(_operationTimeout);
     final itemData = item.data();
     if (!item.exists || itemData == null) {
       throw StateError('This menu item is no longer available.');
@@ -627,26 +688,28 @@ class CafeteriaService {
         ? _firestore.collection('orders').doc()
         : _firestore.collection('orders').doc(orderId);
     final token = 'AUMC${reference.id.substring(0, 6).toUpperCase()}';
-    await reference.set({
-      'userId': user.uid,
-      'itemId': itemId,
-      'vendorId': vendorId,
-      'itemName': currentName,
-      'itemCount': itemCount,
-      'itemPrice': currentPrice,
-      'total': orderTotal,
-      'pickupTime': pickupTime,
-      'rollNumber': rollNumber.trim(),
-      'spiceLevel': spiceLevel,
-      'addOns': addOns,
-      'status': paymentMethod == 'Cash' ? 'Received' : 'Payment Pending',
-      'paymentMethod': paymentMethod,
-      'paymentStatus': 'Pending',
-      'transactionId': null,
-      'paidAt': null,
-      'token': token,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
+    await reference
+        .set({
+          'userId': user.uid,
+          'itemId': itemId,
+          'vendorId': vendorId,
+          'itemName': currentName,
+          'itemCount': itemCount,
+          'itemPrice': currentPrice,
+          'total': orderTotal,
+          'pickupTime': pickupTime,
+          'rollNumber': rollNumber.trim(),
+          'spiceLevel': spiceLevel,
+          'addOns': addOns,
+          'status': paymentMethod == 'Cash' ? 'Received' : 'Payment Pending',
+          'paymentMethod': paymentMethod,
+          'paymentStatus': 'Pending',
+          'transactionId': null,
+          'paidAt': null,
+          'token': token,
+          'createdAt': FieldValue.serverTimestamp(),
+        })
+        .timeout(_operationTimeout);
     return reference.id;
   }
 
@@ -691,20 +754,24 @@ class CafeteriaService {
     }
 
     final reference = _firestore.collection('orders').doc(orderId);
-    final snapshot = await reference.get();
+    final snapshot = await reference.get().timeout(_operationTimeout);
     if (!snapshot.exists || snapshot.data()?['userId'] != user.uid) {
       throw StateError('This order is not available for your account.');
     }
-    await reference.update({
-      'paymentMethod': paymentMethod,
-      'paymentStatus': paymentStatus,
-      'transactionId': paymentStatus == 'Paid' ? transactionId : null,
-      'paidAt': paymentStatus == 'Paid' ? FieldValue.serverTimestamp() : null,
-      'status': paymentStatus == 'Paid' || paymentMethod == 'Cash'
-          ? 'Received'
-          : 'Payment Pending',
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    await reference
+        .update({
+          'paymentMethod': paymentMethod,
+          'paymentStatus': paymentStatus,
+          'transactionId': paymentStatus == 'Paid' ? transactionId : null,
+          'paidAt': paymentStatus == 'Paid'
+              ? FieldValue.serverTimestamp()
+              : null,
+          'status': paymentStatus == 'Paid' || paymentMethod == 'Cash'
+              ? 'Received'
+              : 'Payment Pending',
+          'updatedAt': FieldValue.serverTimestamp(),
+        })
+        .timeout(_operationTimeout);
   }
 
   Future<void> updateOrderStatus(String orderId, String status) async {
@@ -716,16 +783,21 @@ class CafeteriaService {
       throw ArgumentError.value(status, 'status', 'Unsupported order status');
     }
     if (role == 'vendor') {
-      final order = await _firestore.collection('orders').doc(orderId).get();
+      final order = await _firestore
+          .collection('orders')
+          .doc(orderId)
+          .get()
+          .timeout(_operationTimeout);
       final assignedVendor = order.data()?['vendorId'];
       if (!order.exists || assignedVendor != currentUser?.uid) {
         throw StateError('This order is not assigned to your stall.');
       }
     }
-    await _firestore.collection('orders').doc(orderId).update({
-      'status': status,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    await _firestore
+        .collection('orders')
+        .doc(orderId)
+        .update({'status': status, 'updatedAt': FieldValue.serverTimestamp()})
+        .timeout(_operationTimeout);
   }
 
   Stream<List<AdminAlertModel>> get adminAlerts => _firestore
@@ -755,6 +827,22 @@ class CafeteriaService {
       );
 
   static String friendlyError(Object error) {
+    if (error is TimeoutException) {
+      return 'The request timed out. Check your connection and try again.';
+    }
+    if (error is FirebaseAuthException) {
+      return switch (error.code) {
+        'invalid-credential' ||
+        'wrong-password' ||
+        'user-not-found' => 'The email or password is incorrect.',
+        'email-already-in-use' => 'An account already exists for this email.',
+        'weak-password' => 'Choose a stronger password.',
+        'invalid-email' => 'Enter a valid email address.',
+        'network-request-failed' =>
+          'Unable to connect. Check your internet connection and try again.',
+        _ => error.message ?? 'Authentication failed. Please try again.',
+      };
+    }
     if (error is FirebaseException &&
         const ['permission-denied', 'unauthorized'].contains(error.code)) {
       return 'Your account does not have permission to access this data. Ask a Firebase administrator to review and deploy firestore.rules for airianscafe-f16cd.';

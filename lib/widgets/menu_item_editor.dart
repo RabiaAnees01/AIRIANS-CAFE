@@ -110,6 +110,16 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
               ),
             ),
           );
+        } else {
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(
+                widget.item == null
+                    ? 'Menu item added successfully.'
+                    : 'Menu item updated successfully.',
+              ),
+            ),
+          );
         }
         Navigator.pop(context);
       }
@@ -123,8 +133,9 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
             ),
           ),
         );
-        setState(() => _saving = false);
       }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 

@@ -16,6 +16,7 @@ class _SignupScreenState extends State<SignupScreen> {
   final _roleId = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  String _selectedRole = 'student';
   bool _obscurePassword = true;
   bool _isLoading = false;
 
@@ -39,20 +40,23 @@ class _SignupScreenState extends State<SignupScreen> {
         roleId: _roleId.text,
         email: _email.text,
         password: _password.text,
-        role: 'student',
+        role: _selectedRole,
       );
     } catch (error) {
       errorMessage =
           'Unable to create account: ${CafeteriaService.friendlyError(error)}';
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
     if (!mounted) return;
-    setState(() => _isLoading = false);
     if (errorMessage != null) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(errorMessage)));
       return;
     }
-    Navigator.pushNamedAndRemoveUntil(context, route!, (_) => false);
+    if (route != null) {
+      Navigator.pushNamedAndRemoveUntil(context, route, (_) => false);
+    }
   }
 
   @override
@@ -101,13 +105,41 @@ class _SignupScreenState extends State<SignupScreen> {
                         color: AppTheme.background,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Text(
-                        'Student accounts can register here. Vendor and admin accounts are provisioned by a cafeteria administrator.',
+                      child: Text(
+                        _selectedRole == 'student'
+                            ? 'Student accounts can register here. Vendor and admin accounts are provisioned by a cafeteria administrator.'
+                            : '${_selectedRole == 'vendor' ? 'Vendor' : 'Admin'} accounts are provisioned by a cafeteria administrator. Please select Student to register.',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: AppTheme.muted),
                       ),
                     ),
                     const SizedBox(height: 20),
+                    DropdownButtonFormField<String>(
+                      initialValue: _selectedRole,
+                      decoration: const InputDecoration(
+                        labelText: 'Account type',
+                        prefixIcon: Icon(Icons.badge_outlined),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'student',
+                          child: Text('Student'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'vendor',
+                          child: Text('Vendor'),
+                        ),
+                        DropdownMenuItem(value: 'admin', child: Text('Admin')),
+                      ],
+                      onChanged: _isLoading
+                          ? null
+                          : (value) {
+                              if (value != null) {
+                                setState(() => _selectedRole = value);
+                              }
+                            },
+                    ),
+                    const SizedBox(height: 12),
                     TextFormField(
                       controller: _name,
                       decoration: const InputDecoration(
@@ -122,8 +154,12 @@ class _SignupScreenState extends State<SignupScreen> {
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: _roleId,
-                      decoration: const InputDecoration(
-                        labelText: 'Roll Number',
+                      decoration: InputDecoration(
+                        labelText: switch (_selectedRole) {
+                          'vendor' => 'Stall ID',
+                          'admin' => 'Staff ID',
+                          _ => 'Roll Number',
+                        },
                         prefixIcon: Icon(Icons.badge_outlined),
                       ),
                       validator: (value) =>

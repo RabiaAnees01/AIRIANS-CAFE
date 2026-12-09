@@ -19,6 +19,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
   final _service = CafeteriaService.instance;
   final Set<String> _updatingStock = {};
 
+  late final Future<String> _role = _service.getCurrentUserRole();
   late final Stream<List<OrderModel>> _orders = _service.allOrders;
   late final Stream<List<FoodItem>> _menuItems = _service.menuItems;
 
@@ -81,7 +82,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<String>(
-      future: _service.getCurrentUserRole(),
+      future: _role,
       builder: (context, roleSnapshot) {
         if (roleSnapshot.hasError) {
           return Scaffold(

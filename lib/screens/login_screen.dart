@@ -14,6 +14,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  String _selectedRole = 'student';
   bool _obscurePassword = true;
   bool _isLoading = false;
 
@@ -33,19 +34,21 @@ class _LoginScreenState extends State<LoginScreen> {
       route = await CafeteriaService.instance.signIn(
         email: _email.text,
         password: _password.text,
+        expectedRole: _selectedRole,
       );
     } catch (error) {
       errorMessage =
           'Unable to sign in: ${CafeteriaService.friendlyError(error)}';
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
     if (!mounted) return;
-    setState(() => _isLoading = false);
     if (errorMessage != null) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(errorMessage)));
       return;
     }
-    Navigator.pushReplacementNamed(context, route!);
+    if (route != null) Navigator.pushReplacementNamed(context, route);
   }
 
   @override
@@ -102,6 +105,32 @@ class _LoginScreenState extends State<LoginScreen> {
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
                     const SizedBox(height: 16),
+                    DropdownButtonFormField<String>(
+                      initialValue: _selectedRole,
+                      decoration: const InputDecoration(
+                        labelText: 'Account type',
+                        prefixIcon: Icon(Icons.badge_outlined),
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'student',
+                          child: Text('Student'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'vendor',
+                          child: Text('Vendor'),
+                        ),
+                        DropdownMenuItem(value: 'admin', child: Text('Admin')),
+                      ],
+                      onChanged: _isLoading
+                          ? null
+                          : (value) {
+                              if (value != null) {
+                                setState(() => _selectedRole = value);
+                              }
+                            },
+                    ),
+                    const SizedBox(height: 12),
                     TextFormField(
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
