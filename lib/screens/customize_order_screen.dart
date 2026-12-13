@@ -18,6 +18,7 @@ class CustomizeOrderScreen extends StatefulWidget {
 class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
   final _formKey = GlobalKey<FormState>();
   final _rollNumber = TextEditingController();
+  int _quantity = 1;
   String _spiceLevel = 'Medium';
   String _breakSlot = '11:30 AM Break';
   bool _extraCheese = false;
@@ -26,8 +27,21 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
   bool _isStudentRole = false;
   late Stream<FoodItem?> _itemStream;
 
-  int _totalFor(FoodItem item) =>
-      item.price + (_extraCheese ? 50 : 0) + (_drink ? 50 : 0);
+  List<String> get _selectedAddOns => [
+    if (_extraCheese) 'Extra Cheese',
+    if (_drink) 'Drink',
+  ];
+
+  int _maxQuantity(FoodItem item) {
+    final stockQuantity = item.stockQuantity;
+    return stockQuantity == null || stockQuantity > 99 ? 99 : stockQuantity;
+  }
+
+  int _totalFor(FoodItem item) => CafeteriaService.calculateOrderTotal(
+    unitPrice: item.price,
+    itemCount: _quantity,
+    addOns: _selectedAddOns,
+  );
 
   @override
   void initState() {
@@ -79,6 +93,14 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
 
   Future<void> _confirmOrder(FoodItem item) async {
     if (!_formKey.currentState!.validate()) return;
+    if (_quantity > _maxQuantity(item)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('The available quantity changed. Update your order.'),
+        ),
+      );
+      return;
+    }
     final total = _totalFor(item);
     final confirmed = await showDialog<bool>(
       context: context,
@@ -88,10 +110,17 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _PriceLine(label: item.name, price: item.price),
+            _PriceLine(
+              label: '$_quantity × ${item.name}',
+              price: item.price * _quantity,
+            ),
             if (_extraCheese)
-              const _PriceLine(label: 'Extra Cheese', price: 50),
-            if (_drink) const _PriceLine(label: 'Drink', price: 50),
+              _PriceLine(
+                label: '$_quantity × Extra Cheese',
+                price: 50 * _quantity,
+              ),
+            if (_drink)
+              _PriceLine(label: '$_quantity × Drink', price: 50 * _quantity),
             const Divider(height: 24),
             _PriceLine(label: 'Total', price: total, bold: true),
             const SizedBox(height: 8),
@@ -120,11 +149,11 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
       arguments: PaymentCheckout(
         itemId: item.id,
         itemName: item.name,
-        itemCount: 1 + (_drink ? 1 : 0),
+        itemCount: _quantity,
         pickupTime: _breakSlot,
         rollNumber: _rollNumber.text,
         spiceLevel: _spiceLevel,
-        addOns: [if (_extraCheese) 'Extra Cheese', if (_drink) 'Drink'],
+        addOns: _selectedAddOns,
         total: total,
       ),
     );
@@ -223,6 +252,35 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
                 ),
               ),
               const SizedBox(height: 20),
+              Text('Quantity', style: Theme.of(context).textTheme.titleMedium),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconButton(
+                    tooltip: 'Decrease quantity',
+                    onPressed: _quantity > 1
+                        ? () => setState(() => _quantity--)
+                        : null,
+                    icon: const Icon(Icons.remove_circle_outline),
+                  ),
+                  SizedBox(
+                    width: 48,
+                    child: Text(
+                      '$_quantity',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Increase quantity',
+                    onPressed: _quantity < _maxQuantity(item)
+                        ? () => setState(() => _quantity++)
+                        : null,
+                    icon: const Icon(Icons.add_circle_outline),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
               Text(
                 'Spice Level',
                 style: Theme.of(context).textTheme.titleMedium,

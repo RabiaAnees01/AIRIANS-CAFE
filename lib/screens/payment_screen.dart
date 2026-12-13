@@ -169,15 +169,21 @@ class _PaymentScreenState extends State<PaymentScreen> {
           : 'Payment confirmed. Your order is being tracked.';
     } on TimeoutException catch (error) {
       if (_paymentApproved) {
-        confirmationMessage = error.toString();
+        confirmationMessage =
+            'Payment was confirmed, but the order status update timed out. '
+            'Your order ID is $_orderId; its status may take a moment to refresh. '
+            'Contact the cafeteria if the payment is not reflected.';
       } else {
-        _showError(error.toString());
+        _showError(CafeteriaService.friendlyError(error));
       }
     } catch (error) {
       if (_paymentApproved) {
-        confirmationMessage = error.toString();
+        confirmationMessage =
+            'Payment was confirmed, but the order status could not be updated: '
+            '${CafeteriaService.friendlyError(error)} '
+            'Your order ID is $_orderId; contact the cafeteria if it is not reflected.';
       } else {
-        _showError(error.toString());
+        _showError(CafeteriaService.friendlyError(error));
       }
     } finally {
       if (mounted) setState(() => _isPaying = false);
@@ -241,6 +247,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       orderId: _orderId,
                       itemName: checkout.itemName,
                       itemCount: checkout.itemCount,
+                      pickupTime: checkout.pickupTime,
+                      rollNumber: checkout.rollNumber,
+                      spiceLevel: checkout.spiceLevel,
+                      addOns: checkout.addOns,
                       total: checkout.total,
                     ),
                     const SizedBox(height: 20),
@@ -260,7 +270,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       subtitle: 'Pay when you collect your order',
                       icon: Icons.payments_outlined,
                       selected: _paymentMethod == 'Cash',
-                      onTap: _isPaying
+                      onTap: _isPaying || _paymentApproved
                           ? null
                           : () => setState(() {
                               _paymentMethod = 'Cash';
@@ -273,7 +283,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       subtitle: 'Pay securely using your mobile wallet',
                       icon: Icons.phone_android_outlined,
                       selected: _paymentMethod == 'JazzCash',
-                      onTap: _isPaying
+                      onTap: _isPaying || _paymentApproved
                           ? null
                           : () => setState(() {
                               _paymentMethod = 'JazzCash';
@@ -286,7 +296,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       subtitle: 'Meezan, HBL, UBL, Allied Bank, Alfalah',
                       icon: Icons.account_balance_outlined,
                       selected: _paymentMethod == 'Bank',
-                      onTap: _isPaying
+                      onTap: _isPaying || _paymentApproved
                           ? null
                           : () => setState(() {
                               _paymentMethod = 'Bank';
@@ -297,7 +307,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       const SizedBox(height: 14),
                       TextFormField(
                         controller: _mobileNumber,
-                        enabled: !_isPaying,
+                        enabled: !_isPaying && !_paymentApproved,
                         keyboardType: TextInputType.phone,
                         decoration: const InputDecoration(
                           labelText: 'JazzCash mobile number',
@@ -332,7 +342,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                               ),
                             )
                             .toList(),
-                        onChanged: _isPaying
+                        onChanged: _isPaying || _paymentApproved
                             ? null
                             : (value) {
                                 if (value != null) {
@@ -343,7 +353,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       const SizedBox(height: 12),
                       TextFormField(
                         controller: _accountOrIban,
-                        enabled: !_isPaying,
+                        enabled: !_isPaying && !_paymentApproved,
                         textCapitalization: TextCapitalization.characters,
                         decoration: const InputDecoration(
                           labelText: 'Account / IBAN or transfer reference',
@@ -410,12 +420,20 @@ class _OrderSummaryCard extends StatelessWidget {
     required this.orderId,
     required this.itemName,
     required this.itemCount,
+    required this.pickupTime,
+    required this.rollNumber,
+    required this.spiceLevel,
+    required this.addOns,
     required this.total,
   });
 
   final String orderId;
   final String itemName;
   final int itemCount;
+  final String pickupTime;
+  final String rollNumber;
+  final String spiceLevel;
+  final List<String> addOns;
   final int total;
 
   @override
@@ -430,6 +448,16 @@ class _OrderSummaryCard extends StatelessWidget {
           _SummaryLine(label: 'Order ID', value: orderId),
           const SizedBox(height: 8),
           _SummaryLine(label: 'Items', value: '$itemCount × $itemName'),
+          const SizedBox(height: 8),
+          _SummaryLine(label: 'Pickup', value: pickupTime),
+          const SizedBox(height: 8),
+          _SummaryLine(label: 'Roll Number', value: rollNumber),
+          const SizedBox(height: 8),
+          _SummaryLine(label: 'Spice', value: spiceLevel),
+          if (addOns.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _SummaryLine(label: 'Add-ons', value: addOns.join(', ')),
+          ],
           const Divider(height: 24),
           _SummaryLine(
             label: 'Total Amount',

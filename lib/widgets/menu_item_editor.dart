@@ -51,6 +51,7 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
     text: widget.item?.stockQuantity?.toString() ?? '',
   );
   late bool _available = widget.item?.inStock ?? true;
+  late bool _isDeal = widget.item?.isDeal ?? false;
   final _picker = ImagePicker();
   Uint8List? _selectedImageBytes;
   String? _selectedImageMimeType;
@@ -86,6 +87,7 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
               : _category.text.trim(),
           inStock: _available,
           description: _description.text,
+          isDeal: _isDeal,
           imageUrl: _imageUrl.text.trim(),
           stockQuantity: quantity,
           imageBytes: _selectedImageBytes,
@@ -102,6 +104,7 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
           price: price,
           inStock: _available,
           stockQuantity: quantity,
+          isDeal: _isDeal,
           imageUrl: _imageUrl.text.trim(),
           imageBytes: _selectedImageBytes,
           imageMimeType: _selectedImageMimeType,
@@ -404,6 +407,17 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
                         value: _available,
                         onChanged: (value) =>
                             setState(() => _available = value),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Featured deal'),
+                        subtitle: const Text(
+                          'Show this item in the Deals category without changing its price.',
+                        ),
+                        value: _isDeal,
+                        onChanged: _saving
+                            ? null
+                            : (value) => setState(() => _isDeal = value),
                       ),
                     ],
                   ),

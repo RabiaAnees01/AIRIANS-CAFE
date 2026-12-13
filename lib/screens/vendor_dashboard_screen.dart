@@ -213,10 +213,14 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                 return Column(
                   children: orders.map((order) {
                     final ready = order.status == 'Ready';
+                    final completed = order.status == 'Completed';
                     final awaitingPayment = order.status == 'Payment Pending';
-                    final nextStatus = order.status == 'Received'
-                        ? 'Preparing'
-                        : 'Ready';
+                    final nextStatus = switch (order.status) {
+                      'Received' => 'Preparing',
+                      'Preparing' => 'Ready',
+                      'Ready' => 'Completed',
+                      _ => null,
+                    };
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: Card(
@@ -238,7 +242,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                                   ),
                                   _StatusPill(
                                     label: order.status,
-                                    color: ready
+                                    color: ready || completed
                                         ? AppTheme.emerald
                                         : AppTheme.amber,
                                   ),
@@ -284,16 +288,18 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                                 SizedBox(
                                   width: double.infinity,
                                   child: ElevatedButton(
-                                    onPressed: ready
+                                    onPressed: nextStatus == null
                                         ? null
                                         : () =>
                                               _updateStatus(order, nextStatus),
                                     child: Text(
-                                      ready
-                                          ? 'Ready'
+                                      nextStatus == null
+                                          ? order.status
                                           : nextStatus == 'Preparing'
                                           ? 'Start Preparing'
-                                          : 'Mark Ready',
+                                          : nextStatus == 'Ready'
+                                          ? 'Mark Ready'
+                                          : 'Mark Completed',
                                     ),
                                   ),
                                 ),
@@ -356,7 +362,7 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                           ],
                         ),
                         subtitle: Text(
-                          'Rs. ${item.price} • ${item.inStock ? 'In Stock' : 'Out of Stock'}${item.stockQuantity == null ? '' : ' • ${item.stockQuantity} left'}',
+                          'Rs. ${item.price} • ${item.inStock ? 'In Stock' : 'Out of Stock'}${item.stockQuantity == null ? '' : ' • ${item.stockQuantity} left'}${item.isDeal ? ' • Featured deal' : ''}',
                         ),
                         value: item.inStock,
                         activeThumbColor: AppTheme.emerald,

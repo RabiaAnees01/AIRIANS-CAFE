@@ -13,6 +13,7 @@ class FoodItem {
     this.description = '',
     this.stockQuantity,
     this.ownerVendorId,
+    this.isDeal = false,
   });
 
   final String id;
@@ -26,6 +27,7 @@ class FoodItem {
   final String description;
   final int? stockQuantity;
   final String? ownerVendorId;
+  final bool isDeal;
 
   bool get isOrderable =>
       inStock &&
@@ -51,6 +53,7 @@ class FoodItem {
       description: data['description'] as String? ?? '',
       stockQuantity: (data['stockQuantity'] as num?)?.toInt(),
       ownerVendorId: data['ownerVendorId'] as String?,
+      isDeal: data['isDeal'] as bool? ?? false,
     );
   }
 

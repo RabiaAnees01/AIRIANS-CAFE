@@ -19,10 +19,10 @@ class CafeteriaService {
   final _auth = FirebaseAuth.instance;
   final _firestore = FirebaseFirestore.instance;
   final _storage = FirebaseStorage.instance;
-  late final Stream<List<FoodItem>> _menuItems = _firestore
-      .collection('menu_items')
-      .snapshots()
-      .map((snapshot) {
+  late final Stream<List<FoodItem>> _menuItems =
+      _withInitialSnapshotTimeout(
+        _firestore.collection('menu_items').snapshots(),
+      ).map((snapshot) {
         final itemsById = {for (final item in FoodItem.samples) item.id: item};
         for (final document in snapshot.docs) {
           itemsById[document.id] = FoodItem.fromMap(
@@ -32,6 +32,50 @@ class CafeteriaService {
         }
         return itemsById.values.toList();
       });
+
+  Stream<T> _withInitialSnapshotTimeout<T>(Stream<T> source) =>
+      Stream<T>.multi(
+        (controller) {
+          var hasReceivedSnapshot = false;
+          var isActive = true;
+          late final StreamSubscription<T> subscription;
+          final timer = Timer(_operationTimeout, () {
+            if (isActive && !hasReceivedSnapshot) {
+              controller.addError(
+                TimeoutException(
+                  'Firestore did not return an initial snapshot in time.',
+                  _operationTimeout,
+                ),
+              );
+            }
+          });
+          subscription = source.listen(
+            (snapshot) {
+              hasReceivedSnapshot = true;
+              timer.cancel();
+              if (isActive) controller.add(snapshot);
+            },
+            onError: (Object error, StackTrace stackTrace) {
+              if (!hasReceivedSnapshot) {
+                hasReceivedSnapshot = true;
+                timer.cancel();
+              }
+              if (isActive) controller.addError(error, stackTrace);
+            },
+            onDone: () {
+              isActive = false;
+              timer.cancel();
+              controller.close();
+            },
+          );
+          controller.onCancel = () async {
+            isActive = false;
+            timer.cancel();
+            await subscription.cancel();
+          };
+        },
+        isBroadcast: source.isBroadcast,
+      );
 
   User? get currentUser => _auth.currentUser;
 
@@ -76,9 +120,9 @@ class CafeteriaService {
     if (user == null) {
       return Stream.error(StateError('Please sign in to view your profile.'));
     }
-    return _firestore.collection('users').doc(user.uid).snapshots().map((
-      snapshot,
-    ) {
+    return _withInitialSnapshotTimeout(
+      _firestore.collection('users').doc(user.uid).snapshots(),
+    ).map((snapshot) {
       final data = snapshot.data();
       if (data == null) {
         throw StateError('Your user profile could not be found.');
@@ -114,7 +158,6 @@ class CafeteriaService {
       throw StateError('Firebase did not return the created user.');
     }
 
-    await user.updateDisplayName(name.trim()).timeout(_operationTimeout);
     final profile = <String, dynamic>{
       'name': name.trim(),
       'email': email.trim(),
@@ -131,11 +174,37 @@ class CafeteriaService {
     } else {
       profile['adminId'] = roleId.trim();
     }
-    await _firestore
-        .collection('users')
-        .doc(user.uid)
-        .set(profile)
-        .timeout(_operationTimeout);
+    try {
+      await user.updateDisplayName(name.trim()).timeout(_operationTimeout);
+      await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .set(profile)
+          .timeout(_operationTimeout);
+    } catch (error) {
+      try {
+        await user.delete().timeout(_operationTimeout);
+      } catch (cleanupError) {
+        try {
+          await _auth.signOut().timeout(_operationTimeout);
+        } catch (signOutError) {
+          throw StateError(
+            'Account setup failed: ${friendlyError(error)} '
+            'Account cleanup also failed: ${friendlyError(cleanupError)} '
+            'Sign out failed: ${friendlyError(signOutError)}',
+          );
+        }
+        throw StateError(
+          'Account setup failed: ${friendlyError(error)} '
+          'The new account could not be removed: '
+          '${friendlyError(cleanupError)} Sign in again after the profile issue is resolved.',
+        );
+      }
+      throw StateError(
+        'Account setup failed and the new account was removed: '
+        '${friendlyError(error)}',
+      );
+    }
     return roleRoute(normalizedRole);
   }
 
@@ -192,7 +261,7 @@ class CafeteriaService {
     }
   }
 
-  Future<void> signOut() => _auth.signOut();
+  Future<void> signOut() => _auth.signOut().timeout(_operationTimeout);
 
   static String normalizeRole(String role) => switch (role
       .trim()
@@ -210,12 +279,27 @@ class CafeteriaService {
     _ => throw ArgumentError.value(role, 'role', 'Unsupported account role'),
   };
 
+  static int calculateOrderTotal({
+    required int unitPrice,
+    required int itemCount,
+    required List<String> addOns,
+  }) {
+    if (unitPrice < 0 || itemCount < 1 || itemCount > 99) {
+      throw ArgumentError('Enter a valid item price and quantity.');
+    }
+    if (addOns.any(
+      (addOn) => addOn != 'Extra Cheese' && addOn != 'Drink',
+    )) {
+      throw ArgumentError.value(addOns, 'addOns', 'Unsupported order add-on.');
+    }
+    return (unitPrice + addOns.length * 50) * itemCount;
+  }
+
   Stream<List<FoodItem>> get menuItems => _menuItems;
 
-  Stream<FoodItem?> watchMenuItem(String itemId) => _firestore
-      .collection('menu_items')
-      .doc(itemId)
-      .snapshots()
+  Stream<FoodItem?> watchMenuItem(String itemId) => _withInitialSnapshotTimeout(
+    _firestore.collection('menu_items').doc(itemId).snapshots(),
+  )
       .map(
         (snapshot) => snapshot.exists && snapshot.data() != null
             ? FoodItem.fromMap(snapshot.id, snapshot.data()!)
@@ -246,6 +330,7 @@ class CafeteriaService {
         'description': '',
         'imageUrl':
             item.imageUrl ?? FoodItem.defaultImageFor(item.name, item.category),
+        'isDeal': item.isDeal,
         if (role == 'vendor') 'ownerVendorId': currentUser!.uid,
       });
     }
@@ -258,6 +343,7 @@ class CafeteriaService {
     required String category,
     required bool inStock,
     required String description,
+    bool isDeal = false,
     String? imageUrl,
     int? stockQuantity,
     Uint8List? imageBytes,
@@ -296,6 +382,7 @@ class CafeteriaService {
           'stockQuantity': stockQuantity,
           'description': description.trim(),
           'imageUrl': resolvedImageUrl,
+          'isDeal': isDeal,
           'ownerVendorId': user.uid,
           'createdAt': FieldValue.serverTimestamp(),
           'updatedAt': FieldValue.serverTimestamp(),
@@ -312,6 +399,7 @@ class CafeteriaService {
     required int price,
     required bool inStock,
     required int? stockQuantity,
+    bool isDeal = false,
     String? imageUrl,
     Uint8List? imageBytes,
     String? imageMimeType,
@@ -365,6 +453,7 @@ class CafeteriaService {
           'inStock': inStock && (stockQuantity == null || stockQuantity > 0),
           'stockQuantity': stockQuantity,
           'imageUrl': resolvedImageUrl,
+          'isDeal': isDeal,
           if (role == 'vendor' && ownerVendorId == null)
             'ownerVendorId': user.uid,
           'updatedAt': FieldValue.serverTimestamp(),
@@ -413,7 +502,7 @@ class CafeteriaService {
   }
 
   Future<void> setStock(String itemId, bool inStock) async {
-    final role = await getCurrentUserRole();
+    final role = await getCurrentUserRole().timeout(_operationTimeout);
     if (!const ['vendor', 'admin'].contains(role)) {
       throw StateError('Your account is not permitted to manage menu items.');
     }
@@ -448,20 +537,28 @@ class CafeteriaService {
   Future<void> setFavorite(String itemId, {required bool favorite}) async {
     final user = currentUser;
     if (user == null) throw StateError('Please sign in to save favorites.');
-    await _firestore.collection('users').doc(user.uid).update({
-      'favoriteItemIds': favorite
-          ? FieldValue.arrayUnion([itemId])
-          : FieldValue.arrayRemove([itemId]),
-    });
+    await _firestore
+        .collection('users')
+        .doc(user.uid)
+        .update({
+          'favoriteItemIds': favorite
+              ? FieldValue.arrayUnion([itemId])
+              : FieldValue.arrayRemove([itemId]),
+        })
+        .timeout(_operationTimeout);
   }
 
   Future<void> saveProfileSetting(String key, bool value) async {
     final user = currentUser;
     if (user == null) throw StateError('Please sign in to change settings.');
-    await _firestore.collection('users').doc(user.uid).update({
-      'settings.$key': value,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    await _firestore
+        .collection('users')
+        .doc(user.uid)
+        .update({
+          'settings.$key': value,
+          'updatedAt': FieldValue.serverTimestamp(),
+        })
+        .timeout(_operationTimeout);
   }
 
   Stream<List<Map<String, dynamic>>> get currentUserNotifications {
@@ -471,10 +568,12 @@ class CafeteriaService {
         StateError('Please sign in to view your notifications.'),
       );
     }
-    return _firestore
-        .collection('notifications')
-        .where('userId', isEqualTo: user.uid)
-        .snapshots()
+    return _withInitialSnapshotTimeout(
+      _firestore
+          .collection('notifications')
+          .where('userId', isEqualTo: user.uid)
+          .snapshots(),
+    )
         .map(
           (snapshot) => snapshot.docs
               .map((document) => {'id': document.id, ...document.data()})
@@ -487,10 +586,14 @@ class CafeteriaService {
     if (user == null) {
       throw StateError('Please sign in to update notifications.');
     }
-    await _firestore.collection('notifications').doc(notificationId).update({
-      'isRead': true,
-      'readAt': FieldValue.serverTimestamp(),
-    });
+    await _firestore
+        .collection('notifications')
+        .doc(notificationId)
+        .update({
+          'isRead': true,
+          'readAt': FieldValue.serverTimestamp(),
+        })
+        .timeout(_operationTimeout);
   }
 
   Future<void> markGeneratedNotificationsRead(
@@ -501,10 +604,14 @@ class CafeteriaService {
       throw StateError('Please sign in to update notifications.');
     }
     if (notificationIds.isEmpty) return;
-    await _firestore.collection('users').doc(user.uid).update({
-      'readNotificationIds': FieldValue.arrayUnion(notificationIds),
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    await _firestore
+        .collection('users')
+        .doc(user.uid)
+        .update({
+          'readNotificationIds': FieldValue.arrayUnion(notificationIds),
+          'updatedAt': FieldValue.serverTimestamp(),
+        })
+        .timeout(_operationTimeout);
   }
 
   Future<void> markAllNotificationsRead({
@@ -529,7 +636,7 @@ class CafeteriaService {
       });
     }
     if (firestoreIds.isNotEmpty || generatedIds.isNotEmpty) {
-      await batch.commit();
+      await batch.commit().timeout(_operationTimeout);
     }
   }
 
@@ -537,33 +644,41 @@ class CafeteriaService {
     final user = currentUser;
     if (user == null) throw StateError('Please sign in to change settings.');
     if (enabled) {
-      await _firestore.collection('users').doc(user.uid).update({
-        'settings.offlineMode': true,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-      await _firestore.disableNetwork();
+      await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .update({
+            'settings.offlineMode': true,
+            'updatedAt': FieldValue.serverTimestamp(),
+          })
+          .timeout(_operationTimeout);
+      await _firestore.disableNetwork().timeout(_operationTimeout);
     } else {
-      await _firestore.enableNetwork();
-      await _firestore.collection('users').doc(user.uid).update({
-        'settings.offlineMode': false,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+      await _firestore.enableNetwork().timeout(_operationTimeout);
+      await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .update({
+            'settings.offlineMode': false,
+            'updatedAt': FieldValue.serverTimestamp(),
+          })
+          .timeout(_operationTimeout);
     }
   }
 
   Future<void> _requireRole(List<String> allowedRoles) async {
     final user = currentUser;
     if (user == null) throw StateError('Please sign in to continue.');
-    final role = await getCurrentUserRole();
+    final role = await getCurrentUserRole().timeout(_operationTimeout);
     if (!allowedRoles.contains(role)) {
       throw StateError('Your account is not permitted to manage menu items.');
     }
   }
 
-  Stream<List<OrderModel>> getOrdersForUser(String uid) => _firestore
-      .collection('orders')
-      .where('userId', isEqualTo: uid)
-      .snapshots()
+  Stream<List<OrderModel>> getOrdersForUser(String uid) =>
+      _withInitialSnapshotTimeout(
+        _firestore.collection('orders').where('userId', isEqualTo: uid).snapshots(),
+      )
       .map(
         (snapshot) => _sortOrders(
           snapshot.docs
@@ -574,10 +689,9 @@ class CafeteriaService {
         ),
       );
 
-  Stream<OrderModel?> watchOrder(String orderId) => _firestore
-      .collection('orders')
-      .doc(orderId)
-      .snapshots()
+  Stream<OrderModel?> watchOrder(String orderId) => _withInitialSnapshotTimeout(
+    _firestore.collection('orders').doc(orderId).snapshots(),
+  )
       .map(
         (snapshot) => snapshot.exists && snapshot.data() != null
             ? OrderModel.fromMap(snapshot.id, snapshot.data()!)
@@ -603,9 +717,13 @@ class CafeteriaService {
     return Stream.fromFuture(getCurrentUserRole()).asyncExpand((role) {
       final query = _firestore.collection('orders');
       final snapshots = switch (role) {
-        'vendor' => query.where('vendorId', isEqualTo: user.uid).snapshots(),
-        'admin' => query.snapshots(),
-        _ => query.where('userId', isEqualTo: user.uid).snapshots(),
+        'vendor' => _withInitialSnapshotTimeout(
+          query.where('vendorId', isEqualTo: user.uid).snapshots(),
+        ),
+        'admin' => _withInitialSnapshotTimeout(query.snapshots()),
+        _ => _withInitialSnapshotTimeout(
+          query.where('userId', isEqualTo: user.uid).snapshots(),
+        ),
       };
       return snapshots.map(
         (snapshot) => _sortOrders(
@@ -635,8 +753,15 @@ class CafeteriaService {
     if (user == null) {
       throw StateError('Please sign in before placing an order.');
     }
-    if (await getCurrentUserRole() != 'student') {
+    if (await getCurrentUserRole().timeout(_operationTimeout) != 'student') {
       throw StateError('Only student accounts can place orders.');
+    }
+    if (itemCount < 1 || itemCount > 99) {
+      throw ArgumentError.value(
+        itemCount,
+        'itemCount',
+        'Order quantity must be between 1 and 99.',
+      );
     }
     if (!const ['Cash', 'JazzCash', 'Bank'].contains(paymentMethod)) {
       throw ArgumentError.value(
@@ -661,6 +786,11 @@ class CafeteriaService {
     if (availableQuantity is num && availableQuantity <= 0) {
       throw StateError('This menu item is currently out of stock.');
     }
+    if (availableQuantity is num && itemCount > availableQuantity) {
+      throw StateError(
+        'The requested quantity exceeds the available stock.',
+      );
+    }
     final currentPrice = (itemData['price'] as num?)?.toInt();
     if (currentPrice == null || currentPrice < 0) {
       throw StateError('This menu item has an invalid price.');
@@ -669,12 +799,11 @@ class CafeteriaService {
     if (vendorId is! String || vendorId.isEmpty) {
       throw StateError('This menu item has not been assigned to a vendor yet.');
     }
-    final orderTotal =
-        currentPrice +
-        addOns
-                .where((addOn) => addOn == 'Extra Cheese' || addOn == 'Drink')
-                .length *
-            50;
+    final orderTotal = calculateOrderTotal(
+      unitPrice: currentPrice,
+      itemCount: itemCount,
+      addOns: addOns,
+    );
     if (expectedTotal != null && orderTotal != expectedTotal) {
       throw StateError(
         'The menu price changed. Review your order before paying again.',
@@ -743,7 +872,8 @@ class CafeteriaService {
     String? transactionId,
   }) async {
     final user = currentUser;
-    if (user == null || await getCurrentUserRole() != 'student') {
+    if (user == null ||
+        await getCurrentUserRole().timeout(_operationTimeout) != 'student') {
       throw StateError('Only signed-in students can update order payments.');
     }
     if (!const ['Cash', 'JazzCash', 'Bank'].contains(paymentMethod)) {
@@ -798,11 +928,11 @@ class CafeteriaService {
   }
 
   Future<void> updateOrderStatus(String orderId, String status) async {
-    final role = await getCurrentUserRole();
+    final role = await getCurrentUserRole().timeout(_operationTimeout);
     if (!const ['vendor', 'admin'].contains(role)) {
       throw StateError('Your account is not permitted to manage orders.');
     }
-    if (!const ['Received', 'Preparing', 'Ready'].contains(status)) {
+    if (!const ['Received', 'Preparing', 'Ready', 'Completed'].contains(status)) {
       throw ArgumentError.value(status, 'status', 'Unsupported order status');
     }
     if (role == 'vendor') {
@@ -815,6 +945,16 @@ class CafeteriaService {
       if (!order.exists || assignedVendor != currentUser?.uid) {
         throw StateError('This order is not assigned to your stall.');
       }
+      final currentStatus = order.data()?['status'];
+      final nextStatus = switch (currentStatus) {
+        'Received' => 'Preparing',
+        'Preparing' => 'Ready',
+        'Ready' => 'Completed',
+        _ => null,
+      };
+      if (status != nextStatus) {
+        throw StateError('This order cannot move to that status.');
+      }
     }
     await _firestore
         .collection('orders')
@@ -823,9 +963,10 @@ class CafeteriaService {
         .timeout(_operationTimeout);
   }
 
-  Stream<List<AdminAlertModel>> get adminAlerts => _firestore
-      .collection('admin_alerts')
-      .snapshots()
+  Stream<List<AdminAlertModel>> get adminAlerts =>
+      _withInitialSnapshotTimeout(
+        _firestore.collection('admin_alerts').snapshots(),
+      )
       .map(
         (snapshot) => snapshot.docs
             .map(
@@ -835,9 +976,8 @@ class CafeteriaService {
             .toList(),
       );
 
-  Stream<List<Map<String, dynamic>>> get vendors => _firestore
-      .collection('users')
-      .snapshots()
+  Stream<List<Map<String, dynamic>>> get vendors =>
+      _withInitialSnapshotTimeout(_firestore.collection('users').snapshots())
       .map(
         (snapshot) => snapshot.docs
             .map((document) => {'uid': document.id, ...document.data()})
@@ -874,22 +1014,29 @@ class CafeteriaService {
   }
 
   Future<void> removeAlert(String alertId) async {
-    await _requireRole(const ['admin']);
-    await _firestore.collection('admin_alerts').doc(alertId).delete();
+    await _requireRole(const ['admin']).timeout(_operationTimeout);
+    await _firestore
+        .collection('admin_alerts')
+        .doc(alertId)
+        .delete()
+        .timeout(_operationTimeout);
   }
 
   Future<void> sendVendorNote({
     required String alertId,
     required String note,
   }) async {
-    await _requireRole(const ['admin']);
+    await _requireRole(const ['admin']).timeout(_operationTimeout);
     final user = currentUser;
-    await _firestore.collection('vendor_notes').add({
-      'alertId': alertId,
-      'note': note.trim(),
-      'sentBy': user?.uid,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
+    await _firestore
+        .collection('vendor_notes')
+        .add({
+          'alertId': alertId,
+          'note': note.trim(),
+          'sentBy': user?.uid,
+          'createdAt': FieldValue.serverTimestamp(),
+        })
+        .timeout(_operationTimeout);
   }
 
   static List<OrderModel> _sortOrders(List<OrderModel> orders) {

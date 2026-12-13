@@ -13,6 +13,22 @@ students; vendor and admin accounts must be provisioned by a trusted
 administrator (for example, with the Firebase Admin SDK). Do not grant a role
 by allowing a client to write its own `users/{uid}.role` field.
 
+Android Firebase configuration is read from
+`android/app/google-services.json`; its package name must match
+`com.aumc.aumc_cafeteria` and its project ID must be `airianscafe-f16cd`.
+The Google Services Gradle plugin is applied by the Android app module.
+
+Vendors and admins can mark menu items as featured deals in the menu editor.
+This only adds a promotional badge and Deals filter; it does not change item
+prices. Student order quantities are checked against the item's configured
+stock, and vendors advance orders through Received, Preparing, Ready, and
+Completed.
+
+Payment state is stored on the order document; this client does not read or
+write a separate `payments` collection. Payments run in sandbox mode by
+default, so configure and verify the trusted payment backend before accepting
+real payments.
+
 After confirming the Firebase CLI is authenticated to the intended account,
 deploy these files to the requested project with:
 
