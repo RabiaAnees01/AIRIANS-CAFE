@@ -83,7 +83,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('editor stays within a narrow viewport', (tester) async {
+  testWidgets('editor save button stays bounded in a narrow viewport', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -94,6 +96,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Add Menu Item'), findsOneWidget);
+    final saveButton = find.ancestor(
+      of: find.text('Save'),
+      matching: find.byType(ElevatedButton),
+    );
+    expect(
+      tester.renderObject<RenderBox>(saveButton).constraints.maxWidth.isFinite,
+      isTrue,
+    );
     expect(tester.takeException(), isNull);
   });
 

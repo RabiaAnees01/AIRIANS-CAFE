@@ -222,6 +222,7 @@ class CafeteriaService {
     }
 
     try {
+      await _firestore.enableNetwork().timeout(_operationTimeout);
       final profile = await _firestore
           .collection('users')
           .doc(user.uid)
@@ -242,8 +243,6 @@ class CafeteriaService {
       final settings = profile.data()?['settings'];
       if (settings is Map && settings['offlineMode'] == true) {
         await _firestore.disableNetwork().timeout(_operationTimeout);
-      } else {
-        await _firestore.enableNetwork().timeout(_operationTimeout);
       }
       return roleRoute(normalizedRole);
     } catch (error) {
@@ -261,7 +260,10 @@ class CafeteriaService {
     }
   }
 
-  Future<void> signOut() => _auth.signOut().timeout(_operationTimeout);
+  Future<void> signOut() async {
+    await _firestore.enableNetwork().timeout(_operationTimeout);
+    await _auth.signOut().timeout(_operationTimeout);
+  }
 
   static String normalizeRole(String role) => switch (role
       .trim()

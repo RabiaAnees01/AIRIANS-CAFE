@@ -31,6 +31,7 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
   @override
   void initState() {
     super.initState();
+    final userId = CafeteriaService.instance.currentUser?.uid;
     _favoriteSubscription = CafeteriaService.instance
         .watchCurrentUserProfile()
         .listen(
@@ -44,7 +45,10 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
             });
           },
           onError: (Object error, StackTrace stackTrace) {
-            if (!mounted) return;
+            if (!mounted ||
+                CafeteriaService.instance.currentUser?.uid != userId) {
+              return;
+            }
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
@@ -403,29 +407,31 @@ class _FoodCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                SizedBox(
-                  height: 34,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.amber,
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor: AppTheme.border,
-                      disabledForegroundColor: AppTheme.muted,
-                      minimumSize: Size.zero,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      textStyle: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
+                Flexible(
+                  child: SizedBox(
+                    height: 34,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.amber,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: AppTheme.border,
+                        disabledForegroundColor: AppTheme.muted,
+                        minimumSize: Size.zero,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        textStyle: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
+                      onPressed: item.isOrderable
+                          ? () => Navigator.pushNamed(
+                              context,
+                              '/customize-order',
+                              arguments: item,
+                            )
+                          : null,
+                      child: Text(item.isOrderable ? '+ Add' : 'Unavailable'),
                     ),
-                    onPressed: item.isOrderable
-                        ? () => Navigator.pushNamed(
-                            context,
-                            '/customize-order',
-                            arguments: item,
-                          )
-                        : null,
-                    child: Text(item.isOrderable ? '+ Add' : 'Unavailable'),
                   ),
                 ),
               ],
