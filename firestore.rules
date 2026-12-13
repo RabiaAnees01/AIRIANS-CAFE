@@ -10,16 +10,44 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
+    function accountRole() {
+      return ownProfile().data.role.trim().lower();
+    }
+
     function isAdmin() {
-      return signedIn() && ownProfile().data.role == 'admin';
+      return signedIn() && accountRole() == 'admin';
     }
 
     function isVendor() {
-      return signedIn() && ownProfile().data.role == 'vendor';
+      return signedIn() && accountRole() == 'vendor';
     }
 
     function isStudent() {
-      return signedIn() && ownProfile().data.role == 'student';
+      return signedIn() && accountRole() == 'student';
+    }
+
+    function orderMenuItem() {
+      return get(
+        /databases/$(database)/documents/menu_items/$(request.resource.data.itemId)
+      ).data;
+    }
+
+    function hasValidOrderDetails() {
+      let item = orderMenuItem();
+      let itemCount = request.resource.data.itemCount;
+      let addOns = request.resource.data.addOns;
+      return item.price is int
+        && itemCount is int
+        && itemCount > 0
+        && itemCount <= 99
+        && addOns is list
+        && addOns.hasOnly(['Extra Cheese', 'Drink'])
+        && request.resource.data.total
+          == (item.price + addOns.size() * 50) * itemCount
+        && (
+          item.get('stockQuantity', null) == null
+          || itemCount <= item.stockQuantity
+        );
     }
 
     match /users/{uid} {
@@ -55,8 +83,8 @@ service cloud.firestore {
       allow update: if isAdmin() || (
         isVendor()
         && (
-          resource.data.get('ownerVendorId', '') == request.auth.uid
-          || !resource.data.keys().hasAny(['ownerVendorId'])
+          resource.data.get('ownerVendorId', null) == null
+          || resource.data.ownerVendorId == request.auth.uid
         )
         && request.resource.data.ownerVendorId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -67,6 +95,7 @@ service cloud.firestore {
           'inStock',
           'stockQuantity',
           'imageUrl',
+          'isDeal',
           'ownerVendorId',
           'updatedAt'
         ])
@@ -84,8 +113,10 @@ service cloud.firestore {
       );
       allow create: if isStudent()
         && request.resource.data.userId == request.auth.uid
+        && orderMenuItem().inStock == true
         && request.resource.data.vendorId
-          == get(/databases/$(database)/documents/menu_items/$(request.resource.data.itemId)).data.ownerVendorId
+          == orderMenuItem().ownerVendorId
+        && hasValidOrderDetails()
         && request.resource.data.paymentMethod in ['Cash', 'JazzCash', 'Bank']
         && request.resource.data.paymentStatus == 'Pending'
         && request.resource.data.transactionId == null
@@ -103,7 +134,14 @@ service cloud.firestore {
           && resource.data.status != 'Payment Pending'
           && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['status', 'updatedAt'])
-          && request.resource.data.status in ['Received', 'Preparing', 'Ready']
+          && (
+            (resource.data.status == 'Received'
+              && request.resource.data.status == 'Preparing')
+            || (resource.data.status == 'Preparing'
+              && request.resource.data.status == 'Ready')
+            || (resource.data.status == 'Ready'
+              && request.resource.data.status == 'Completed')
+          )
         )
         || (
           isStudent()

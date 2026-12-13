@@ -165,7 +165,9 @@ class _ProfileFavoritesScreenState extends State<ProfileFavoritesScreen> {
 
   Future<void> _reorder() async {
     try {
-      final item = await _service.menuItems.first;
+      final item = await _service.menuItems.first.timeout(
+        const Duration(seconds: 20),
+      );
       final pizza = item.where((food) => food.id == FoodItem.pizza.id);
       if (pizza.isEmpty || !pizza.first.isOrderable) {
         _showMessage('Pizza is currently unavailable to reorder.');

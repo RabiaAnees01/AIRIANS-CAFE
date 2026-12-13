@@ -53,7 +53,7 @@ class CustomDrawer extends StatelessWidget {
                 builder: (context, snapshot) {
                   final profile = snapshot.data ?? const <String, dynamic>{};
                   final role = profile['role'] is String
-                      ? (profile['role'] as String).toLowerCase()
+                      ? (profile['role'] as String).trim().toLowerCase()
                       : 'student';
                   final idLabel = role == 'vendor'
                       ? 'Stall ID'

@@ -51,6 +51,7 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
     text: widget.item?.stockQuantity?.toString() ?? '',
   );
   late bool _available = widget.item?.inStock ?? true;
+  late bool _isDeal = widget.item?.isDeal ?? false;
   final _picker = ImagePicker();
   Uint8List? _selectedImageBytes;
   String? _selectedImageMimeType;
@@ -86,6 +87,7 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
               : _category.text.trim(),
           inStock: _available,
           description: _description.text,
+          isDeal: _isDeal,
           imageUrl: _imageUrl.text.trim(),
           stockQuantity: quantity,
           imageBytes: _selectedImageBytes,
@@ -102,6 +104,7 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
           price: price,
           inStock: _available,
           stockQuantity: quantity,
+          isDeal: _isDeal,
           imageUrl: _imageUrl.text.trim(),
           imageBytes: _selectedImageBytes,
           imageMimeType: _selectedImageMimeType,
@@ -221,10 +224,13 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
 
   @override
   Widget build(BuildContext context) => Dialog(
+    insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 560),
       child: SizedBox(
-        width: MediaQuery.sizeOf(context).width - 48,
+        width: (MediaQuery.sizeOf(context).width - 32)
+            .clamp(0.0, 560.0)
+            .toDouble(),
         height: _editorHeight(context),
         child: Column(
           children: [
@@ -405,6 +411,17 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
                         onChanged: (value) =>
                             setState(() => _available = value),
                       ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Featured deal'),
+                        subtitle: const Text(
+                          'Show this item in the Deals category without changing its price.',
+                        ),
+                        value: _isDeal,
+                        onChanged: _saving
+                            ? null
+                            : (value) => setState(() => _isDeal = value),
+                      ),
                     ],
                   ),
                 ),
@@ -424,7 +441,10 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
                   ),
                   const SizedBox(width: 8),
                   Flexible(
+<<<<<<< HEAD
                     fit: FlexFit.loose,
+=======
+>>>>>>> origin/main
                     child: ElevatedButton(
                       onPressed: _saving ? null : _save,
                       child: _saving

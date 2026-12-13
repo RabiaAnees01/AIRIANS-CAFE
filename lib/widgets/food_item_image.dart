@@ -79,8 +79,6 @@ class _NetworkFoodImage extends StatelessWidget {
     return Image.network(
       urls[index],
       fit: BoxFit.cover,
-      width: double.infinity,
-      height: double.infinity,
       cacheWidth: 512,
       cacheHeight: 512,
       loadingBuilder: (context, child, progress) =>
@@ -101,15 +99,11 @@ Widget _assetFallback(FoodItem item, String? preferredAsset, String asset) =>
     Image.asset(
       preferredAsset ?? asset,
       fit: BoxFit.cover,
-      width: double.infinity,
-      height: double.infinity,
       errorBuilder: (context, error, stackTrace) => preferredAsset == null
           ? _lastResortFallback(item)
           : Image.asset(
               asset,
               fit: BoxFit.cover,
-              width: double.infinity,
-              height: double.infinity,
               errorBuilder: (context, error, stackTrace) =>
                   _lastResortFallback(item),
             ),

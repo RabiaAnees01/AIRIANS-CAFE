@@ -29,7 +29,8 @@ class FirebaseAppBootstrap extends StatefulWidget {
 }
 
 class _FirebaseAppBootstrapState extends State<FirebaseAppBootstrap> {
-  late final Future<FirebaseApp> _initialization = Firebase.initializeApp();
+  late final Future<FirebaseApp> _initialization = Firebase.initializeApp()
+      .timeout(const Duration(seconds: 20));
 
   @override
   Widget build(BuildContext context) => FutureBuilder<FirebaseApp>(

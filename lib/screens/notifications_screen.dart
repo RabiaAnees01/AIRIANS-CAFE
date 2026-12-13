@@ -51,7 +51,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ? Map<String, dynamic>.from(profile['settings'] as Map)
             : const <String, dynamic>{};
         final orderUpdates = settings['orderUpdates'] as bool? ?? true;
-        final role = (profile['role'] as String? ?? '').toLowerCase();
+        final role = (profile['role'] as String? ?? '').trim().toLowerCase();
 
         return StreamBuilder<List<Map<String, dynamic>>>(
           stream: _notificationsStream,
@@ -148,17 +148,20 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           order.status,
         );
         final isReady = order.status.toLowerCase() == 'ready';
+        final isCompleted = order.status.toLowerCase() == 'completed';
         final isPreparing = order.status.toLowerCase() == 'preparing';
         return InAppNotification(
           id: id,
-          title: isReady
+          title: isCompleted
+              ? 'Order Completed'
+              : isReady
               ? 'Ready for Pickup'
               : isPreparing
               ? 'Order Being Prepared'
               : 'Order Confirmed',
           message:
               'Order #${order.number} • ${order.itemName} • Token ${order.token}',
-          icon: isReady
+          icon: isReady || isCompleted
               ? Icons.check_circle_outline
               : Icons.receipt_long_outlined,
           kind: NotificationKind.order,

@@ -77,5 +77,54 @@ void main() {
         'assets/images/drinks-fallback.jpg',
       );
     });
+
+    test('reads the optional featured-deal flag', () {
+      final deal = FoodItem.fromMap('deal-item', {
+        'name': 'Special',
+        'category': 'Desi',
+        'price': 100,
+        'isDeal': true,
+      });
+      final regular = FoodItem.fromMap('regular-item', {
+        'name': 'Regular',
+        'category': 'Desi',
+        'price': 100,
+      });
+
+      expect(deal.isDeal, isTrue);
+      expect(regular.isDeal, isFalse);
+    });
+  });
+
+  group('order pricing', () {
+    test('applies quantity to items and each selected add-on', () {
+      expect(
+        CafeteriaService.calculateOrderTotal(
+          unitPrice: 450,
+          itemCount: 2,
+          addOns: const ['Extra Cheese', 'Drink'],
+        ),
+        1100,
+      );
+    });
+
+    test('rejects invalid quantities and add-ons', () {
+      expect(
+        () => CafeteriaService.calculateOrderTotal(
+          unitPrice: 450,
+          itemCount: 0,
+          addOns: const [],
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => CafeteriaService.calculateOrderTotal(
+          unitPrice: 450,
+          itemCount: 1,
+          addOns: const ['Unsupported'],
+        ),
+        throwsArgumentError,
+      );
+    });
   });
 }

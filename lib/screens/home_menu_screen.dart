@@ -31,6 +31,7 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
   @override
   void initState() {
     super.initState();
+    final userId = CafeteriaService.instance.currentUser?.uid;
     _favoriteSubscription = CafeteriaService.instance
         .watchCurrentUserProfile()
         .listen(
@@ -44,7 +45,10 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
             });
           },
           onError: (Object error, StackTrace stackTrace) {
-            if (!mounted) return;
+            if (!mounted ||
+                CafeteriaService.instance.currentUser?.uid != userId) {
+              return;
+            }
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
@@ -201,16 +205,32 @@ class _HomeMenuScreenState extends State<HomeMenuScreen> {
                           .toSet()
                           .toList()
                         ..sort();
+                  categories.remove('Deals');
+                  categories.insert(0, 'Deals');
                   categories.insert(0, 'All');
                   if (!categories.contains(_category)) _category = 'All';
                   final visibleItems = snapshot.data!.where((item) {
                     final matchesCategory =
-                        _category == 'All' || item.category == _category;
-                    return matchesCategory &&
-                        item.name.toLowerCase().contains(_query);
+                        _category == 'All' ||
+                        (_category == 'Deals'
+                            ? item.isDeal
+                            : item.category == _category);
+                    final searchableText = [
+                      item.name,
+                      item.category,
+                      item.description,
+                      if (item.isDeal) 'deal',
+                    ].join(' ').toLowerCase();
+                    return matchesCategory && searchableText.contains(_query);
                   }).toList();
                   if (visibleItems.isEmpty) {
-                    return const Center(child: Text('No food found.'));
+                    return Center(
+                      child: Text(
+                        _category == 'Deals'
+                            ? 'No featured deals are available.'
+                            : 'No food found.',
+                      ),
+                    );
                   }
                   return Column(
                     children: [
@@ -307,6 +327,29 @@ class _FoodCard extends StatelessWidget {
                     width: double.infinity,
                     child: FoodItemImage(item: item),
                   ),
+                  if (item.isDeal)
+                    Positioned(
+                      left: 8,
+                      top: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.amber,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Text(
+                          'Deal',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
                   Positioned(
                     right: 0,
                     top: 0,
@@ -364,29 +407,31 @@ class _FoodCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                SizedBox(
-                  height: 34,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.amber,
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor: AppTheme.border,
-                      disabledForegroundColor: AppTheme.muted,
-                      minimumSize: Size.zero,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      textStyle: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
+                Flexible(
+                  child: SizedBox(
+                    height: 34,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.amber,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: AppTheme.border,
+                        disabledForegroundColor: AppTheme.muted,
+                        minimumSize: Size.zero,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        textStyle: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
+                      onPressed: item.isOrderable
+                          ? () => Navigator.pushNamed(
+                              context,
+                              '/customize-order',
+                              arguments: item,
+                            )
+                          : null,
+                      child: Text(item.isOrderable ? '+ Add' : 'Unavailable'),
                     ),
-                    onPressed: item.isOrderable
-                        ? () => Navigator.pushNamed(
-                            context,
-                            '/customize-order',
-                            arguments: item,
-                          )
-                        : null,
-                    child: Text(item.isOrderable ? '+ Add' : 'Unavailable'),
                   ),
                 ),
               ],
@@ -425,7 +470,7 @@ class _UnreadNotificationBellState extends State<_UnreadNotificationBell> {
           ? Map<String, dynamic>.from(profile['settings'] as Map)
           : const <String, dynamic>{};
       final orderUpdates = settings['orderUpdates'] as bool? ?? true;
-      final role = (profile['role'] as String? ?? '').toLowerCase();
+      final role = (profile['role'] as String? ?? '').trim().toLowerCase();
       final readValue = profile['readNotificationIds'];
       final readIds = readValue is List
           ? readValue.whereType<String>().toSet()

@@ -151,7 +151,13 @@ class _VendorOrdersScreen extends StatelessWidget {
   const _VendorOrdersScreen();
 
   Future<void> _advanceOrder(BuildContext context, OrderModel order) async {
-    final nextStatus = order.status == 'Received' ? 'Preparing' : 'Ready';
+    final nextStatus = switch (order.status) {
+      'Received' => 'Preparing',
+      'Preparing' => 'Ready',
+      'Ready' => 'Completed',
+      _ => null,
+    };
+    if (nextStatus == null) return;
     try {
       await CafeteriaService.instance.updateOrderStatus(order.id, nextStatus);
       if (context.mounted) {
@@ -217,15 +223,18 @@ class _VendorOrdersScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _OrderListTile(order: order),
-                      if (order.status != 'Ready' &&
-                          order.status != 'Payment Pending') ...[
+                      if (const ['Received', 'Preparing', 'Ready'].contains(
+                        order.status,
+                      )) ...[
                         const SizedBox(height: 10),
                         ElevatedButton(
                           onPressed: () => _advanceOrder(context, order),
                           child: Text(
-                            order.status == 'Received'
-                                ? 'Start Preparing'
-                                : 'Mark Ready',
+                            switch (order.status) {
+                              'Received' => 'Start Preparing',
+                              'Preparing' => 'Mark Ready',
+                              _ => 'Mark Completed',
+                            },
                           ),
                         ),
                       ],
@@ -246,7 +255,7 @@ class _OrderDetailsScreen extends StatelessWidget {
 
   final OrderModel order;
 
-  static const _steps = ['Received', 'Preparing', 'Ready'];
+  static const _steps = ['Received', 'Preparing', 'Ready', 'Completed'];
 
   @override
   Widget build(BuildContext context) {
