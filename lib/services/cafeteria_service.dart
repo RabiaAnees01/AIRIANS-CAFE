@@ -14,6 +14,7 @@ class CafeteriaService {
 
   static final instance = CafeteriaService._();
   static const _operationTimeout = Duration(seconds: 20);
+  static const _menuItemOperationTimeout = Duration(seconds: 8);
 
   final _auth = FirebaseAuth.instance;
   final _firestore = FirebaseFirestore.instance;
@@ -262,7 +263,7 @@ class CafeteriaService {
     Uint8List? imageBytes,
     String? imageMimeType,
   }) async {
-    await _requireRole(const ['vendor']).timeout(_operationTimeout);
+    await _requireRole(const ['vendor']).timeout(_menuItemOperationTimeout);
     if (name.trim().isEmpty || category.trim().isEmpty || price < 0) {
       throw ArgumentError('Enter a name, category, and non-negative price.');
     }
@@ -279,10 +280,8 @@ class CafeteriaService {
           mimeType: imageMimeType,
         );
         imageUploaded = true;
-      } on FirebaseException {
-        resolvedImageUrl = imageUrl?.trim();
-      } on TimeoutException {
-        resolvedImageUrl = imageUrl?.trim();
+      } catch (_) {
+        resolvedImageUrl = FoodItem.defaultImageFor(name, category);
       }
     }
     if (resolvedImageUrl == null || resolvedImageUrl.isEmpty) {
@@ -301,7 +300,7 @@ class CafeteriaService {
           'createdAt': FieldValue.serverTimestamp(),
           'updatedAt': FieldValue.serverTimestamp(),
         })
-        .timeout(_operationTimeout);
+        .timeout(_menuItemOperationTimeout);
     return imageUploaded;
   }
 
@@ -317,7 +316,7 @@ class CafeteriaService {
     Uint8List? imageBytes,
     String? imageMimeType,
   }) async {
-    final role = await getCurrentUserRole().timeout(_operationTimeout);
+    final role = await getCurrentUserRole().timeout(_menuItemOperationTimeout);
     if (!const ['vendor', 'admin'].contains(role)) {
       throw StateError('Your account is not permitted to manage menu items.');
     }
@@ -331,7 +330,7 @@ class CafeteriaService {
     }
     final user = currentUser!;
     final reference = _firestore.collection('menu_items').doc(itemId);
-    final item = await reference.get().timeout(_operationTimeout);
+    final item = await reference.get().timeout(_menuItemOperationTimeout);
     if (!item.exists) throw StateError('This menu item no longer exists.');
     final ownerVendorId = item.data()?['ownerVendorId'];
     if (role == 'vendor' &&
@@ -350,10 +349,8 @@ class CafeteriaService {
           mimeType: imageMimeType,
         );
         imageUploaded = true;
-      } on FirebaseException {
-        resolvedImageUrl = imageUrl?.trim();
-      } on TimeoutException {
-        resolvedImageUrl = imageUrl?.trim();
+      } catch (_) {
+        resolvedImageUrl = FoodItem.defaultImageFor(name, category);
       }
     }
     if (resolvedImageUrl == null || resolvedImageUrl.isEmpty) {
@@ -372,7 +369,7 @@ class CafeteriaService {
             'ownerVendorId': user.uid,
           'updatedAt': FieldValue.serverTimestamp(),
         })
-        .timeout(_operationTimeout);
+        .timeout(_menuItemOperationTimeout);
     return imageUploaded;
   }
 
@@ -404,10 +401,10 @@ class CafeteriaService {
       SettableMetadata(contentType: contentType),
     );
     try {
-      final result = await upload.timeout(_operationTimeout);
-      final downloadUrl = await result.ref.getDownloadURL().timeout(
-        _operationTimeout,
-      );
+      final result = await upload.timeout(_menuItemOperationTimeout);
+      final downloadUrl = await result.ref
+          .getDownloadURL()
+          .timeout(_menuItemOperationTimeout);
       return downloadUrl;
     } on TimeoutException {
       unawaited(upload.cancel());

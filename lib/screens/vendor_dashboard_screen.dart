@@ -76,6 +76,13 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
     setState(() => _menuEditorOpen = true);
     try {
       await showMenuItemEditor(context);
+    } catch (error) {
+      if (mounted) {
+        _showMessage(
+          'Unable to open menu editor: '
+          '${CafeteriaService.friendlyError(error)}',
+        );
+      }
     } finally {
       if (mounted) setState(() => _menuEditorOpen = false);
     }

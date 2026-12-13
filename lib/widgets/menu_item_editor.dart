@@ -68,6 +68,7 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
@@ -111,7 +112,7 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
           messenger.showSnackBar(
             const SnackBar(
               content: Text(
-                'Photo upload was unavailable. The selected URL or food image was saved instead.',
+                'Photo upload was unavailable. The menu item was saved with a placeholder image.',
               ),
             ),
           );
@@ -210,15 +211,12 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
   double _editorHeight(BuildContext context) {
     final mediaQuery = MediaQuery.of(context);
     final availableHeight =
-        mediaQuery.size.height -
-        mediaQuery.viewInsets.bottom -
-        mediaQuery.viewPadding.vertical -
-        80;
+        mediaQuery.size.height - mediaQuery.viewInsets.bottom - 48;
     final preferredHeight = mediaQuery.size.height * 0.85;
-    final editorHeight = availableHeight < preferredHeight
-        ? availableHeight
+    final safeAvailableHeight = availableHeight < 0 ? 0.0 : availableHeight;
+    return safeAvailableHeight < preferredHeight
+        ? safeAvailableHeight
         : preferredHeight;
-    return editorHeight;
   }
 
   @override
