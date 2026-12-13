@@ -71,6 +71,26 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
     }
   }
 
+  Future<void> _changeStockQuantity(FoodItem item, int delta) async {
+    final currentQuantity = item.stockQuantity ?? 0;
+    final nextQuantity = currentQuantity + delta < 0
+        ? 0
+        : currentQuantity + delta;
+    setState(() => _updatingStock.add(item.id));
+    try {
+      await _service.setStockQuantity(item.id, nextQuantity);
+    } catch (error) {
+      if (mounted) {
+        _showMessage(
+          'Unable to update ${item.name}: '
+          '${CafeteriaService.friendlyError(error)}',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _updatingStock.remove(item.id));
+    }
+  }
+
   Future<void> _addMenuItem() async {
     if (_menuEditorOpen) return;
     setState(() => _menuEditorOpen = true);
@@ -355,8 +375,53 @@ class _VendorDashboardScreenState extends State<VendorDashboardScreen> {
                             Expanded(child: Text(item.name)),
                           ],
                         ),
-                        subtitle: Text(
-                          'Rs. ${item.price} • ${item.inStock ? 'In Stock' : 'Out of Stock'}${item.stockQuantity == null ? '' : ' • ${item.stockQuantity} left'}',
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Rs. ${item.price} • ${item.inStock ? 'In Stock' : 'Out of Stock'}${item.stockQuantity == null ? '' : ' • ${item.stockQuantity} left'}',
+                            ),
+                            Row(
+                              children: [
+                                const Text('Quantity'),
+                                const SizedBox(width: 6),
+                                IconButton(
+                                  tooltip: 'Decrease stock',
+                                  visualDensity: VisualDensity.compact,
+                                  constraints: const BoxConstraints.tightFor(
+                                    width: 32,
+                                    height: 32,
+                                  ),
+                                  padding: EdgeInsets.zero,
+                                  onPressed: isUpdating
+                                      ? null
+                                      : () => _changeStockQuantity(item, -1),
+                                  icon: const Icon(Icons.remove, size: 18),
+                                ),
+                                SizedBox(
+                                  width: 28,
+                                  child: Text(
+                                    '${item.stockQuantity ?? 0}',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Increase stock',
+                                  visualDensity: VisualDensity.compact,
+                                  constraints: const BoxConstraints.tightFor(
+                                    width: 32,
+                                    height: 32,
+                                  ),
+                                  padding: EdgeInsets.zero,
+                                  onPressed: isUpdating
+                                      ? null
+                                      : () => _changeStockQuantity(item, 1),
+                                  icon: const Icon(Icons.add, size: 18),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                         value: item.inStock,
                         activeThumbColor: AppTheme.emerald,

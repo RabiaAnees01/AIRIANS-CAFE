@@ -242,7 +242,7 @@ class CafeteriaService {
         'price': item.price,
         'category': item.category,
         'inStock': true,
-        'stockQuantity': null,
+        'stockQuantity': 10,
         'description': '',
         'imageUrl':
             item.imageUrl ?? FoodItem.defaultImageFor(item.name, item.category),
@@ -438,6 +438,35 @@ class CafeteriaService {
     await reference
         .update({
           'inStock': inStock,
+          if (role == 'vendor' && ownerVendorId == null)
+            'ownerVendorId': user.uid,
+          'updatedAt': FieldValue.serverTimestamp(),
+        })
+        .timeout(_operationTimeout);
+  }
+
+  Future<void> setStockQuantity(String itemId, int quantity) async {
+    if (quantity < 0) {
+      throw ArgumentError('Stock quantity cannot be negative.');
+    }
+    final role = await getCurrentUserRole();
+    if (!const ['vendor', 'admin'].contains(role)) {
+      throw StateError('Your account is not permitted to manage menu items.');
+    }
+    final user = currentUser!;
+    final reference = _firestore.collection('menu_items').doc(itemId);
+    final item = await reference.get().timeout(_operationTimeout);
+    if (!item.exists) throw StateError('This menu item no longer exists.');
+    final ownerVendorId = item.data()?['ownerVendorId'];
+    if (role == 'vendor' &&
+        ownerVendorId is String &&
+        ownerVendorId != user.uid) {
+      throw StateError('This menu item is managed by another vendor.');
+    }
+    await reference
+        .update({
+          'stockQuantity': quantity,
+          'inStock': quantity > 0,
           if (role == 'vendor' && ownerVendorId == null)
             'ownerVendorId': user.uid,
           'updatedAt': FieldValue.serverTimestamp(),

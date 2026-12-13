@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/cafeteria_service.dart';
 import '../services/payment_api_service.dart';
 import '../theme/app_theme.dart';
+import 'payment_qr_screen.dart';
 
 class PaymentCheckout {
   const PaymentCheckout({
@@ -211,13 +212,15 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
   void _navigateToOrder(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
     Navigator.pushReplacementNamed(
       context,
-      '/track-order',
-      arguments: _orderId,
+      '/payment-qr',
+      arguments: PaymentQrDetails(
+        orderId: _orderId,
+        paymentMethod: _paymentMethod,
+        amount: widget.checkout.total,
+        message: message,
+      ),
     );
   }
 
@@ -268,8 +271,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     ),
                     const SizedBox(height: 10),
                     _PaymentMethodCard(
-                      title: 'Cash on Pickup',
-                      subtitle: 'Pay when you collect your order',
+                      title: 'Cash on Delivery (COD)',
+                      subtitle: 'Pay in cash when your order arrives',
                       icon: Icons.payments_outlined,
                       selected: _paymentMethod == 'Cash',
                       onTap: _isProcessing
@@ -294,8 +297,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     ),
                     const SizedBox(height: 8),
                     _PaymentMethodCard(
-                      title: 'Bank Transfer / Card',
-                      subtitle: 'Meezan, HBL, UBL, Allied Bank, Alfalah',
+                      title: 'Bank Payment / Transfer',
+                      subtitle: 'Pay using your bank account or IBAN',
                       icon: Icons.account_balance_outlined,
                       selected: _paymentMethod == 'Bank',
                       onTap: _isProcessing

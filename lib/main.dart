@@ -9,6 +9,7 @@ import 'screens/home_menu_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/notifications_screen.dart';
 import 'screens/payment_screen.dart';
+import 'screens/payment_qr_screen.dart';
 import 'screens/profile_favorites_screen.dart';
 import 'screens/signup_screen.dart';
 import 'screens/track_order_screen.dart';
@@ -96,6 +97,18 @@ class AumcCafeteriaApp extends StatelessWidget {
             }
             return MaterialPageRoute<void>(
               builder: (_) => PaymentScreen(checkout: checkout),
+              settings: settings,
+            );
+          case '/payment-qr':
+            final details = settings.arguments;
+            if (details is! PaymentQrDetails) {
+              return MaterialPageRoute<void>(
+                builder: (_) => const LoginScreen(),
+                settings: settings,
+              );
+            }
+            return MaterialPageRoute<void>(
+              builder: (_) => PaymentQrScreen(details: details),
               settings: settings,
             );
           case '/track-order':
