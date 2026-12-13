@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:aumc_cafeteria/models/food_item.dart';
+import 'package:aumc_cafeteria/widgets/food_item_image.dart';
 import 'package:aumc_cafeteria/widgets/menu_item_editor.dart';
 
 void main() {
@@ -78,6 +80,38 @@ void main() {
 
     expect(find.text('Cancel'), findsOneWidget);
     expect(find.text('Save'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('editor stays within a narrow viewport', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(_editorHost());
+    await tester.tap(find.byKey(const Key('open-editor')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add Menu Item'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('food images do not force infinite width in horizontal lists', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SizedBox(
+          height: 100,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [FoodItemImage(item: FoodItem.pizza)],
+          ),
+        ),
+      ),
+    );
+
     expect(tester.takeException(), isNull);
   });
 }

@@ -224,10 +224,13 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
 
   @override
   Widget build(BuildContext context) => Dialog(
+    insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 560),
       child: SizedBox(
-        width: MediaQuery.sizeOf(context).width - 48,
+        width: (MediaQuery.sizeOf(context).width - 32)
+            .clamp(0.0, 560.0)
+            .toDouble(),
         height: _editorHeight(context),
         child: Column(
           children: [

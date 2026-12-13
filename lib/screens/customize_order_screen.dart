@@ -65,8 +65,9 @@ class _CustomizeOrderScreenState extends State<CustomizeOrderScreen> {
         final role = profile['role'];
         _isStudentRole =
             role is String && CafeteriaService.normalizeRole(role) == 'student';
-        _rollNumber.text = _isStudentRole
-            ? profile['rollNumber'] as String? ?? ''
+        final rollNumber = profile['rollNumber'] ?? profile['roleId'];
+        _rollNumber.text = _isStudentRole && rollNumber is String
+            ? rollNumber
             : '';
       }
     } catch (error) {
