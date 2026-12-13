@@ -38,7 +38,7 @@ class PaymentScreen extends StatefulWidget {
 }
 
 class _PaymentScreenState extends State<PaymentScreen> {
-  static const _processingTimeout = Duration(seconds: 10);
+  static const _processingTimeout = Duration(seconds: 8);
 
   final _formKey = GlobalKey<FormState>();
   final _mobileNumber = TextEditingController();
@@ -48,11 +48,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
   late final String _orderId;
   String _paymentMethod = 'JazzCash';
   String _bankName = PaymentApiService.bankNames.first;
-  bool _isProcessing = false;
+  bool _isPaying = false;
   bool _hasCreatedOrder = false;
   bool _paymentApproved = false;
   String? _transactionId;
-  String? _confirmationWarning;
   String? _message;
 
   @override
@@ -99,7 +98,6 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
     if (_paymentMethod == 'Cash') return null;
 
-    _confirmationWarning = null;
     if (!_paymentApproved) {
       final result = _paymentMethod == 'JazzCash'
           ? await _paymentApi
@@ -138,30 +136,25 @@ class _PaymentScreenState extends State<PaymentScreen> {
       _transactionId = transactionId;
     }
 
-    try {
-      await _service
-          .updateOrderPayment(
-            orderId: _orderId,
-            paymentMethod: _paymentMethod,
-            paymentStatus: 'Paid',
-            transactionId: _transactionId,
-          )
-          .timeout(_processingTimeout);
-    } catch (error) {
-      _confirmationWarning =
-          'Payment was approved, but order status confirmation is delayed: '
-          '${CafeteriaService.friendlyError(error)}';
-    }
+    await _service
+        .updateOrderPayment(
+          orderId: _orderId,
+          paymentMethod: _paymentMethod,
+          paymentStatus: 'Paid',
+          transactionId: _transactionId,
+        )
+        .timeout(_processingTimeout);
     return null;
   }
 
   Future<void> _submitPayment() async {
-    if (_isProcessing || !_formKey.currentState!.validate()) return;
+    if (_isPaying || !(_formKey.currentState?.validate() ?? false)) return;
     setState(() {
-      _isProcessing = true;
+      _isPaying = true;
       _message = null;
     });
 
+    String? confirmationMessage;
     try {
       final failureMessage = await _processPayment().timeout(
         _processingTimeout,
@@ -171,32 +164,27 @@ class _PaymentScreenState extends State<PaymentScreen> {
         _showError(failureMessage);
         return;
       }
-      _navigateToOrder(
-        _confirmationWarning ??
-            (_paymentMethod == 'Cash'
-                ? 'Order confirmed. Pay when you collect it.'
-                : 'Payment confirmed. Your order is being tracked.'),
-      );
-    } on TimeoutException {
+      confirmationMessage = _paymentMethod == 'Cash'
+          ? 'Order confirmed. Pay when you collect it.'
+          : 'Payment confirmed. Your order is being tracked.';
+    } on TimeoutException catch (error) {
       if (_paymentApproved) {
-        _navigateToOrder(
-          _confirmationWarning ??
-              'Payment was approved. Order confirmation is taking longer than expected.',
-        );
+        confirmationMessage = error.toString();
       } else {
-        _showError('Payment timed out. Check your connection and try again.');
+        _showError(error.toString());
       }
     } catch (error) {
-      final message =
-          'Unable to confirm your order: '
-          '${CafeteriaService.friendlyError(error)}';
       if (_paymentApproved) {
-        _navigateToOrder(message);
+        confirmationMessage = error.toString();
       } else {
-        _showError(message);
+        _showError(error.toString());
       }
     } finally {
-      if (mounted) setState(() => _isProcessing = false);
+      if (mounted) setState(() => _isPaying = false);
+    }
+
+    if (mounted && confirmationMessage != null) {
+      _navigateToOrder(confirmationMessage);
     }
   }
 
@@ -229,15 +217,15 @@ class _PaymentScreenState extends State<PaymentScreen> {
         title: const Text('AIRIANS CAFE • Payment'),
         leading: IconButton(
           tooltip: 'Back',
-          onPressed: _isProcessing ? null : () => Navigator.pop(context),
+          onPressed: _isPaying ? null : () => Navigator.pop(context),
           icon: const Icon(Icons.arrow_back),
         ),
       ),
       body: SafeArea(
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
+          child: Form(
+            key: _formKey,
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 620),
@@ -272,7 +260,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       subtitle: 'Pay when you collect your order',
                       icon: Icons.payments_outlined,
                       selected: _paymentMethod == 'Cash',
-                      onTap: _isProcessing
+                      onTap: _isPaying
                           ? null
                           : () => setState(() {
                               _paymentMethod = 'Cash';
@@ -285,7 +273,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       subtitle: 'Pay securely using your mobile wallet',
                       icon: Icons.phone_android_outlined,
                       selected: _paymentMethod == 'JazzCash',
-                      onTap: _isProcessing
+                      onTap: _isPaying
                           ? null
                           : () => setState(() {
                               _paymentMethod = 'JazzCash';
@@ -294,11 +282,11 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     ),
                     const SizedBox(height: 8),
                     _PaymentMethodCard(
-                      title: 'Bank Transfer / Card',
+                      title: 'Bank Transfer',
                       subtitle: 'Meezan, HBL, UBL, Allied Bank, Alfalah',
                       icon: Icons.account_balance_outlined,
                       selected: _paymentMethod == 'Bank',
-                      onTap: _isProcessing
+                      onTap: _isPaying
                           ? null
                           : () => setState(() {
                               _paymentMethod = 'Bank';
@@ -309,7 +297,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       const SizedBox(height: 14),
                       TextFormField(
                         controller: _mobileNumber,
-                        enabled: !_isProcessing,
+                        enabled: !_isPaying,
                         keyboardType: TextInputType.phone,
                         decoration: const InputDecoration(
                           labelText: 'JazzCash mobile number',
@@ -344,7 +332,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                               ),
                             )
                             .toList(),
-                        onChanged: _isProcessing
+                        onChanged: _isPaying
                             ? null
                             : (value) {
                                 if (value != null) {
@@ -355,7 +343,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       const SizedBox(height: 12),
                       TextFormField(
                         controller: _accountOrIban,
-                        enabled: !_isProcessing,
+                        enabled: !_isPaying,
                         textCapitalization: TextCapitalization.characters,
                         decoration: const InputDecoration(
                           labelText: 'Account / IBAN or transfer reference',
@@ -393,8 +381,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
             child: SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: _isProcessing ? null : _submitPayment,
-                child: _isProcessing
+                onPressed: _isPaying ? null : _submitPayment,
+                child: _isPaying
                     ? const SizedBox(
                         width: 22,
                         height: 22,

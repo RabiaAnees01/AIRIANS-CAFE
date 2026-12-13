@@ -83,7 +83,7 @@ class PaymentApiService {
     'Bank Alfalah',
   ];
 
-  static const _timeout = Duration(seconds: 9);
+  static const _timeout = Duration(seconds: 8);
   final http.Client _client;
 
   static bool isValidPakistaniMobileNumber(String value) {
