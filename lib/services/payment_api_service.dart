@@ -86,6 +86,10 @@ class PaymentApiService {
   static const _timeout = Duration(seconds: 8);
   final http.Client _client;
 
+  void dispose() {
+    _client.close();
+  }
+
   static bool isValidPakistaniMobileNumber(String value) {
     final normalized = value.replaceAll(RegExp(r'[\s-]'), '');
     return RegExp(r'^03\d{9}$').hasMatch(normalized);
@@ -249,8 +253,11 @@ class PaymentApiService {
         paymentMethod: paymentMethod,
       );
 
-  Uri _uri(String path) =>
-      Uri.parse('${baseUrl.replaceFirst(RegExp(r'/$'), '')}$path');
+  Uri _uri(String path) {
+    final cleanedBase = baseUrl.trim().replaceFirst(RegExp(r'/+$'), '');
+    final normalizedPath = path.startsWith('/') ? path : '/$path';
+    return Uri.parse('$cleanedBase$normalizedPath');
+  }
 
   Map<String, String> get _headers => {
     'Content-Type': 'application/json',
