@@ -55,6 +55,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
   String? _transactionId;
   String? _message;
 
+  int get _safeTotal => widget.checkout.total < 0 ? 0 : widget.checkout.total;
+
   @override
   void initState() {
     super.initState();
@@ -91,7 +93,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
             spiceLevel: widget.checkout.spiceLevel,
             addOns: widget.checkout.addOns,
             paymentMethod: _paymentMethod,
-            expectedTotal: widget.checkout.total,
+            expectedTotal: _safeTotal,
           )
           .timeout(_processingTimeout);
       _hasCreatedOrder = true;
@@ -104,14 +106,14 @@ class _PaymentScreenState extends State<PaymentScreen> {
           ? await _paymentApi
                 .initiateJazzCashPayment(
                   orderId: _orderId,
-                  amount: widget.checkout.total.toDouble(),
+                  amount: _safeTotal.toDouble(),
                   mobileNumber: _mobileNumber.text.trim(),
                 )
                 .timeout(_processingTimeout)
           : await _paymentApi
                 .initiateBankPayment(
                   orderId: _orderId,
-                  amount: widget.checkout.total.toDouble(),
+                  amount: _safeTotal.toDouble(),
                   bankName: _bankName,
                   accountOrIban: _accountOrIban.text.trim(),
                   referenceNumber: _orderId,
@@ -212,7 +214,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
       arguments: PaymentQrDetails(
         orderId: _orderId,
         paymentMethod: _paymentMethod,
-        amount: widget.checkout.total,
+        amount: _safeTotal,
         message: message,
       ),
     );
@@ -254,12 +256,13 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       rollNumber: checkout.rollNumber,
                       spiceLevel: checkout.spiceLevel,
                       addOns: checkout.addOns,
-                      total: checkout.total,
+                      total: _safeTotal,
                     ),
                     const SizedBox(height: 20),
                     if (_paymentApi.isSimulationMode) ...[
                       const _PaymentMessage(
-                        message: 'Demo payment mode is active. No real money will be charged.',
+                        message:
+                            'Demo payment mode is active. No real money will be charged.',
                       ),
                       const SizedBox(height: 14),
                     ],
@@ -295,13 +298,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
                     ),
                     const SizedBox(height: 8),
                     _PaymentMethodCard(
-<<<<<<< HEAD
-                      title: 'Bank Payment / Transfer',
-                      subtitle: 'Pay using your bank account or IBAN',
-=======
                       title: 'Bank Transfer',
                       subtitle: 'Meezan, HBL, UBL, Allied Bank, Alfalah',
->>>>>>> origin/main
                       icon: Icons.account_balance_outlined,
                       selected: _paymentMethod == 'Bank',
                       onTap: _isPaying || _paymentApproved
@@ -411,8 +409,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       )
                     : Text(
                         _paymentMethod == 'Cash'
-                            ? 'Confirm Order • Rs. ${checkout.total}'
-                            : 'Pay Now • Rs. ${checkout.total}',
+                            ? 'Confirm Order • Rs. $_safeTotal'
+                            : 'Pay Now • Rs. $_safeTotal',
                       ),
               ),
             ),
@@ -592,3 +590,4 @@ class _PaymentMessage extends StatelessWidget {
     child: Text(message, style: const TextStyle(color: AppTheme.ink)),
   );
 }
+
