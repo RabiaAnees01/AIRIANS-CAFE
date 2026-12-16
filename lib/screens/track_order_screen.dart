@@ -74,9 +74,11 @@ class _StudentOrdersScreen extends StatelessWidget {
     final user = service.currentUser;
     final requestedOrderId = ModalRoute.of(context)?.settings.arguments;
     if (user == null) {
-      return _MessageScreen(message: 'Please sign in to view your orders.');
+      return const _MessageScreen(
+        message: 'Please sign in to view your orders.',
+      );
     }
-    if (requestedOrderId is String) {
+    if (requestedOrderId is String && requestedOrderId.trim().isNotEmpty) {
       return StreamBuilder<OrderModel?>(
         stream: service.watchOrder(requestedOrderId),
         builder: (context, snapshot) {
@@ -151,6 +153,14 @@ class _VendorOrdersScreen extends StatelessWidget {
   const _VendorOrdersScreen();
 
   Future<void> _advanceOrder(BuildContext context, OrderModel order) async {
+    if (order.id.trim().isEmpty) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Invalid order ID. Unable to update.')),
+        );
+      }
+      return;
+    }
     final nextStatus = switch (order.status) {
       'Received' => 'Preparing',
       'Preparing' => 'Ready',
@@ -205,7 +215,7 @@ class _VendorOrdersScreen extends StatelessWidget {
             return const Center(child: CircularProgressIndicator());
           }
           final orders = snapshot.data!
-              .where((order) => order.vendorId == uid)
+              .where((order) => uid != null && order.vendorId == uid)
               .toList();
           if (orders.isEmpty) {
             return const Center(child: Text('No incoming orders.'));
