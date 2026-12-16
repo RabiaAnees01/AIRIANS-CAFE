@@ -59,7 +59,7 @@ class BottomNavBar extends StatelessWidget {
       backgroundColor: Colors.white,
       indicatorColor: AppTheme.navy.withValues(alpha: 0.1),
       onDestinationSelected: (index) {
-        if (index < 0 || index >= labels.length) return;
+        if (index < 0 || index >= labels.length || index == safeIndex) return;
         if (vendor) {
           _navigateForVendor(context, index);
           return;
@@ -76,3 +76,4 @@ class BottomNavBar extends StatelessWidget {
     );
   }
 }
+
