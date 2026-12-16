@@ -12,6 +12,28 @@ class BottomNavBar extends StatelessWidget {
   final int selectedIndex;
   final bool vendor;
 
+  void _navigateForVendor(BuildContext context, int index) {
+    if (index == 0 || index == 2) {
+      Navigator.pushReplacementNamed(context, '/vendor');
+    } else if (index == 1) {
+      Navigator.pushNamed(context, '/track-order');
+    } else if (index == 3) {
+      Navigator.pushNamed(context, '/profile');
+    }
+  }
+
+  void _navigateForUser(BuildContext context, int index) {
+    if (index == 0) {
+      Navigator.pushReplacementNamed(context, '/home');
+    } else if (index == 1) {
+      Navigator.pushNamed(context, '/track-order');
+    } else if (index == 2) {
+      Navigator.pushNamed(context, '/favorites');
+    } else if (index == 3) {
+      Navigator.pushNamed(context, '/profile');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final labels = vendor
@@ -30,26 +52,19 @@ class BottomNavBar extends StatelessWidget {
             Icons.favorite_border,
             Icons.person_outline,
           ];
+    final safeIndex = selectedIndex.clamp(0, labels.length - 1);
+
     return NavigationBar(
-      selectedIndex: selectedIndex,
+      selectedIndex: safeIndex,
       backgroundColor: Colors.white,
       indicatorColor: AppTheme.navy.withValues(alpha: 0.1),
       onDestinationSelected: (index) {
+        if (index < 0 || index >= labels.length) return;
         if (vendor) {
-          if (index == 0) Navigator.pushReplacementNamed(context, '/vendor');
-          if (index == 1) Navigator.pushNamed(context, '/track-order');
-          if (index == 2) Navigator.pushReplacementNamed(context, '/vendor');
-          if (index == 3) Navigator.pushNamed(context, '/profile');
+          _navigateForVendor(context, index);
           return;
         }
-        if (index == 0) Navigator.pushReplacementNamed(context, '/home');
-        if (index == 1) Navigator.pushNamed(context, '/track-order');
-        if (index == 2) {
-          Navigator.pushNamed(context, '/favorites');
-        }
-        if (index == 3) {
-          Navigator.pushReplacementNamed(context, '/profile');
-        }
+        _navigateForUser(context, index);
       },
       destinations: List.generate(
         labels.length,
