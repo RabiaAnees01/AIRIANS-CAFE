@@ -435,16 +435,13 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
                   Flexible(
                     fit: FlexFit.loose,
                     child: TextButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: _saving ? null : () => Navigator.pop(context),
                       child: const Text('Cancel'),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Flexible(
-<<<<<<< HEAD
                     fit: FlexFit.loose,
-=======
->>>>>>> origin/main
                     child: ElevatedButton(
                       onPressed: _saving ? null : _save,
                       child: _saving
@@ -465,3 +462,4 @@ class _MenuItemEditorDialogState extends State<MenuItemEditorDialog> {
     ),
   );
 }
+
