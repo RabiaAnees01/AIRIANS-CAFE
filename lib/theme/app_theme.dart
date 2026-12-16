@@ -8,6 +8,7 @@ abstract final class AppTheme {
   static const ink = Color(0xFF1F2937);
   static const muted = Color(0xFF6B7280);
   static const border = Color(0xFFE5E7EB);
+  static const errorRed = Color(0xFFB42318);
 
   static final light = ThemeData(
     useMaterial3: true,
@@ -18,7 +19,7 @@ abstract final class AppTheme {
       secondary: amber,
       tertiary: emerald,
       surface: Colors.white,
-      error: const Color(0xFFB42318),
+      error: errorRed,
     ),
     appBarTheme: const AppBarTheme(
       backgroundColor: background,
@@ -66,6 +67,18 @@ abstract final class AppTheme {
         borderRadius: BorderRadius.circular(12),
         borderSide: const BorderSide(color: navy, width: 1.5),
       ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: errorRed),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: errorRed, width: 1.5),
+      ),
+      disabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: border),
+      ),
     ),
     cardTheme: CardThemeData(
       color: Colors.white,
@@ -83,6 +96,18 @@ abstract final class AppTheme {
         minimumSize: const Size.fromHeight(50),
         textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: navy,
+        side: const BorderSide(color: border),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: navy,
       ),
     ),
   );
