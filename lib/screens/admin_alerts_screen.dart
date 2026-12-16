@@ -97,8 +97,15 @@ Widget _adminBackButton(BuildContext context) => IconButton(
   icon: const Icon(Icons.arrow_back),
 );
 
-class _AdminDashboard extends StatelessWidget {
+class _AdminDashboard extends StatefulWidget {
   const _AdminDashboard();
+
+  @override
+  State<_AdminDashboard> createState() => _AdminDashboardState();
+}
+
+class _AdminDashboardState extends State<_AdminDashboard> {
+  final Set<String> _dismissingAlertIds = <String>{};
 
   Future<void> _sendNote(BuildContext context, AdminAlertModel alert) async {
     final controller = TextEditingController();
@@ -150,6 +157,8 @@ class _AdminDashboard extends StatelessWidget {
   }
 
   Future<void> _removeAlert(BuildContext context, AdminAlertModel alert) async {
+    if (_dismissingAlertIds.contains(alert.id)) return;
+    setState(() => _dismissingAlertIds.add(alert.id));
     try {
       await CafeteriaService.instance.removeAlert(alert.id);
       if (context.mounted) _showMessage(context, 'Alert dismissed.');
@@ -159,6 +168,10 @@ class _AdminDashboard extends StatelessWidget {
           context,
           'Unable to dismiss alert: ${CafeteriaService.friendlyError(error)}',
         );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _dismissingAlertIds.remove(alert.id));
       }
     }
   }
@@ -204,6 +217,7 @@ class _AdminDashboard extends StatelessWidget {
         Text('Firestore Alerts', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 10),
         _FirestoreAlerts(
+          dismissingAlertIds: _dismissingAlertIds,
           onRemove: (alert) => _removeAlert(context, alert),
           onSendNote: (alert) => _sendNote(context, alert),
         ),
@@ -263,14 +277,15 @@ class _LiveSystemAlerts extends StatelessWidget {
           if (!orderSnapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
+          final now = DateTime.now();
           final escalatedOrders = orderSnapshot.data!.where((order) {
-            final age = order.createdAt == null
-                ? Duration.zero
-                : DateTime.now().difference(order.createdAt!);
+            if (order.createdAt == null) return false;
+            final rawAge = now.difference(order.createdAt!);
+            final age = rawAge.isNegative ? Duration.zero : rawAge;
             return order.status != 'Ready' &&
                 age >= const Duration(minutes: 20);
           }).toList();
-          return StreamBuilder<List<Map<String, dynamic>>>(
+          return StreamBuilder<List>>(
             stream: CafeteriaService.instance.vendors,
             builder: (context, vendorSnapshot) {
               if (vendorSnapshot.hasError) {
@@ -291,14 +306,14 @@ class _LiveSystemAlerts extends StatelessWidget {
                   _ => null,
                 };
                 return updatedAt != null &&
-                    DateTime.now().difference(updatedAt) <=
-                        const Duration(hours: 24);
+                    now.difference(updatedAt) <= const Duration(hours: 24);
               }).toList();
               if (menuAlerts.isEmpty &&
                   escalatedOrders.isEmpty &&
                   recentVendors.isEmpty) {
                 return const _EmptyCard(
-                  message: 'No low-stock, out-of-stock, vendor-update, or escalated-order alerts.',
+                  message:
+                      'No low-stock, out-of-stock, vendor-update, or escalated-order alerts.',
                 );
               }
               return Column(
@@ -339,8 +354,13 @@ class _LiveSystemAlerts extends StatelessWidget {
 }
 
 class _FirestoreAlerts extends StatelessWidget {
-  const _FirestoreAlerts({required this.onRemove, required this.onSendNote});
+  const _FirestoreAlerts({
+    required this.dismissingAlertIds,
+    required this.onRemove,
+    required this.onSendNote,
+  });
 
+  final Set<String> dismissingAlertIds;
   final ValueChanged<AdminAlertModel> onRemove;
   final ValueChanged<AdminAlertModel> onSendNote;
 
@@ -363,8 +383,9 @@ class _FirestoreAlerts extends StatelessWidget {
       }
       return Column(
         children: snapshot.data!
-            .map(
-              (alert) => Card(
+            .map((alert) {
+              final isDismissing = dismissingAlertIds.contains(alert.id);
+              return Card(
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Column(
@@ -401,7 +422,9 @@ class _FirestoreAlerts extends StatelessWidget {
                         spacing: 8,
                         children: [
                           TextButton(
-                            onPressed: () => onRemove(alert),
+                            onPressed: isDismissing
+                                ? null
+                                : () => onRemove(alert),
                             child: const Text('Dismiss'),
                           ),
                           ElevatedButton(
@@ -413,8 +436,8 @@ class _FirestoreAlerts extends StatelessWidget {
                     ],
                   ),
                 ),
-              ),
-            )
+              );
+            })
             .toList(),
       );
     },
@@ -427,7 +450,7 @@ class _VendorDirectory extends StatelessWidget {
   @override
   Widget build(
     BuildContext context,
-  ) => StreamBuilder<List<Map<String, dynamic>>>(
+  ) => StreamBuilder<List>>(
     stream: CafeteriaService.instance.vendors,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
