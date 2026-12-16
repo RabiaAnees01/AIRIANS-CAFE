@@ -23,11 +23,13 @@ class AdminAlertModel {
     final time = timestamp == null
         ? 'Just now'
         : timestamp.toLocal().toString().substring(0, 16);
+    final rawTitle = (data['title'] as String?)?.trim();
+    final rawMessage = (data['message'] as String?)?.trim();
     return AdminAlertModel(
       id: id,
-      title: data['title'] as String? ?? 'Alert',
+      title: rawTitle == null || rawTitle.isEmpty ? 'Alert' : rawTitle,
       time: time,
-      message: data['message'] as String? ?? '',
+      message: rawMessage ?? '',
     );
   }
 }
