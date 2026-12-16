@@ -30,9 +30,12 @@ class PaymentQrScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cleanOrderId = details.orderId.trim();
+    final safeAmount = details.amount < 0 ? 0 : details.amount;
+    final cleanMessage = details.message.trim();
     final qrData =
-        'AIRIANS CAFE\nOrder: ${details.orderId}\n'
-        'Amount: Rs. ${details.amount}\nPayment: $_methodLabel';
+        'AIRIANS CAFE\nOrder: $cleanOrderId\n'
+        'Amount: Rs. $safeAmount\nPayment: $_methodLabel';
     return Scaffold(
       appBar: AppBar(
         title: const Text('Order QR Code'),
@@ -61,7 +64,7 @@ class PaymentQrScreen extends StatelessWidget {
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 8),
-                  Text(details.message, textAlign: TextAlign.center),
+                  Text(cleanMessage, textAlign: TextAlign.center),
                   const SizedBox(height: 20),
                   Center(
                     child: Container(
@@ -76,19 +79,19 @@ class PaymentQrScreen extends StatelessWidget {
                         version: QrVersions.auto,
                         size: 240,
                         backgroundColor: Colors.white,
-                        semanticsLabel: 'QR code for order ${details.orderId}',
+                        semanticsLabel: 'QR code for order $cleanOrderId',
                       ),
                     ),
                   ),
                   const SizedBox(height: 20),
                   Text(
-                    'Order ${details.orderId}',
+                    'Order $cleanOrderId',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '$_methodLabel • Rs. ${details.amount}',
+                    '$_methodLabel • Rs. $safeAmount',
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: AppTheme.muted),
                   ),
@@ -99,7 +102,7 @@ class PaymentQrScreen extends StatelessWidget {
                       onPressed: () => Navigator.pushReplacementNamed(
                         context,
                         '/track-order',
-                        arguments: details.orderId,
+                        arguments: cleanOrderId,
                       ),
                       icon: const Icon(Icons.receipt_long_outlined),
                       label: const Text('Continue to order tracking'),
